@@ -18,3 +18,5 @@ export {
   type ConfusionSummary,
 } from "./confusion/confusion.service.ts";
 export type { ConfusionConcept } from "./confusion/signals.ts";
+export type { GateIssue, GateResult } from "./gates/gate.ts";
+export { checkQuizDraft, samePrompt } from "./gates/quiz-gate.ts";

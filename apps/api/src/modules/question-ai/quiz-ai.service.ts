@@ -14,14 +14,19 @@ import type { AiService } from "../ai/index.ts";
 import { assertCanManageCourse } from "../quizzes/shared/quiz.types.ts";
 import {
   buildLectureContext,
+  checkQuizDraft,
+  listLiveQuizQuestions,
+  withConfusion,
+  type ConfusionService,
   type LectureContext,
   type LectureContextDeps,
-} from "./lecture-context.ts";
+} from "../veo-ai/index.ts";
 import { convertQuestion, convertQuiz } from "./quiz-ai.convert.ts";
 import {
   QUIZ_AI_OUTPUT_SCHEMA,
   QUIZ_AI_QUESTION_SCHEMA,
   QUIZ_AI_SYSTEM,
+  QUIZ_AI_VERSION,
 } from "./quiz-ai.prompt.ts";
 
 /** Room for thinking plus up to fifteen questions with explanations. */
@@ -45,6 +50,8 @@ const TYPE_WORDS: Record<QuizAiQuestionType, string> = {
 
 export interface QuizAiServiceOptions extends LectureContextDeps {
   ai: AiService;
+  /** What confuses the lecture's learners (their comments, quiz results). */
+  confusion: ConfusionService;
 }
 
 export interface DraftedQuiz {
@@ -53,6 +60,8 @@ export interface DraftedQuiz {
   questions: CreateQuizQuestionRequest[];
   /** The lecture had little to write from. */
   thin: boolean;
+  /** Things worth the teacher's look before saving; often none. */
+  warnings: string[];
 }
 
 /**
@@ -61,7 +70,7 @@ export interface DraftedQuiz {
  * draft quiz (a whole course).
  */
 export function createQuizAiService(options: QuizAiServiceOptions) {
-  const { database, ai, courseService } = options;
+  const { database, ai, courseService, confusion } = options;
 
   async function requireManagedCourse(actor: Actor, courseId: string) {
     const course = await courseService.findCourseById(courseId);
@@ -88,8 +97,14 @@ export function createQuizAiService(options: QuizAiServiceOptions) {
       tier?: AiTier;
       effort?: "low" | "medium" | "high";
       effortChosen?: boolean;
+      /**
+       * The questions learners of this lecture can meet now (its published
+       * quizzes). A drafted question that repeats one is not kept.
+       */
+      livePrompts?: readonly string[];
     } = {},
   ): Promise<DraftedQuiz> {
+    const livePrompts = run.livePrompts ?? [];
     const wanted = [
       `\n# What to write`,
       `Number of questions: ${request.count}`,
@@ -104,6 +119,12 @@ export function createQuizAiService(options: QuizAiServiceOptions) {
             .map((prompt) => `- ${prompt.slice(0, 200)}`)
             .join("\n")}`
         : "",
+      livePrompts.length
+        ? `\nThis lecture's published quizzes already ask these; do not repeat them:\n${livePrompts
+            .slice(0, 40)
+            .map((prompt) => `- ${prompt.slice(0, 200)}`)
+            .join("\n")}`
+        : "",
     ]
       .filter(Boolean)
       .join("\n");
@@ -114,6 +135,7 @@ export function createQuizAiService(options: QuizAiServiceOptions) {
       summary: "",
       questions: [],
       thin: context.thin,
+      warnings: [],
     };
     for (let round = 0; round < 2; round += 1) {
       emit({
@@ -137,6 +159,7 @@ export function createQuizAiService(options: QuizAiServiceOptions) {
         tier: run.tier,
         signal,
         background: run.background,
+        recipeVersion: QUIZ_AI_VERSION,
         onProgress: (chars) => {
           if (chars - lastSent < 300) return;
           lastSent = chars;
@@ -160,23 +183,36 @@ export function createQuizAiService(options: QuizAiServiceOptions) {
           ...best.questions.map((question) => question.prompt),
         ],
       });
+      // The gate's floor: a question the lecture already has is not kept,
+      // and the AI is asked for another in its place.
+      const gate = checkQuizDraft(converted.questions, { livePrompts });
+      const repeated = new Set(gate.errors.map((issue) => issue.index));
+      const accepted = converted.questions.filter(
+        (_, index) => !repeated.has(index),
+      );
+      const problems = [
+        ...converted.problems,
+        ...gate.errors.map((issue) =>
+          issue.index === null
+            ? issue.message
+            : `${issue.message} ("${converted.questions[issue.index]!.prompt.slice(0, 120)}")`,
+        ),
+      ];
       best = {
         title: best.title || converted.title,
         summary: best.summary || converted.summary,
-        questions: [...best.questions, ...converted.questions]
+        questions: [...best.questions, ...accepted]
           .slice(0, request.count)
           .map((question, position) => ({ ...question, position })),
         thin: context.thin,
+        warnings: [],
       };
       const missing = request.count - best.questions.length;
       // Done: enough good questions, or the AI said there is nothing to ask.
-      if (
-        missing <= 0 ||
-        (converted.problems.length === 0 && converted.questions.length === 0)
-      )
+      if (missing <= 0 || (problems.length === 0 && accepted.length === 0))
         break;
       if (round === 1) break;
-      message = `${context.text}\n${wanted}\n\n# Write ${missing} more question(s)\nThese of your questions could not be used:\n${converted.problems
+      message = `${context.text}\n${wanted}\n\n# Write ${missing} more question(s)\nThese of your questions could not be used:\n${problems
         .map((problem) => `- ${problem}`)
         .join(
           "\n",
@@ -190,7 +226,38 @@ export function createQuizAiService(options: QuizAiServiceOptions) {
         "AI_INVALID_QUIZ",
         "The AI could not write usable questions for this lecture. Try again, or add notes to the lecture first.",
       );
-    return best;
+    return {
+      ...best,
+      warnings: checkQuizDraft(best.questions, { livePrompts }).warnings.map(
+        (issue) => issue.message,
+      ),
+    };
+  }
+
+  /**
+   * The lecture as the quiz AI reads it for this run: its text with what its
+   * learners find confusing added, and the questions it already has.
+   */
+  async function prepareLecture(
+    actor: Actor,
+    courseId: string,
+    lessonId: string,
+    signal: AbortSignal,
+  ) {
+    const lecture = await buildLectureContext(
+      options,
+      actor,
+      courseId,
+      lessonId,
+    );
+    const [summary, live] = await Promise.all([
+      confusion.summaryFor(actor, courseId, lessonId, { signal }),
+      listLiveQuizQuestions(database, courseId, lessonId),
+    ]);
+    return {
+      context: withConfusion(lecture, summary),
+      livePrompts: live.map((question) => question.prompt),
+    };
   }
 
   /** Questions for one lecture, for the quiz editor (not saved). */
@@ -209,13 +276,15 @@ export function createQuizAiService(options: QuizAiServiceOptions) {
       stage: "context",
       message: "Reading the lecture…",
     });
-    const context = await buildLectureContext(
-      options,
+    const { context, livePrompts } = await prepareLecture(
       actor,
       courseId,
       lessonId,
+      signal,
     );
-    const quiz = await writeQuiz(actor, context, request, emit, signal);
+    const quiz = await writeQuiz(actor, context, request, emit, signal, {
+      livePrompts,
+    });
     emit({
       type: "done",
       title: quiz.title || `Quick check: ${context.lessonTitle}`,
@@ -223,6 +292,7 @@ export function createQuizAiService(options: QuizAiServiceOptions) {
       summary:
         quiz.summary ||
         `${quiz.questions.length} question${quiz.questions.length === 1 ? "" : "s"} for “${context.lessonTitle}”.`,
+      ...(quiz.warnings.length > 0 ? { warnings: quiz.warnings } : {}),
     });
   }
 
@@ -273,6 +343,7 @@ export function createQuizAiService(options: QuizAiServiceOptions) {
       const { text } = await ai.runJson({
         feature: "quiz.revise",
         userId: actor.id,
+        recipeVersion: QUIZ_AI_VERSION,
         system: QUIZ_AI_SYSTEM,
         user: message,
         schema: QUIZ_AI_QUESTION_SCHEMA as unknown as Record<string, unknown>,
@@ -312,7 +383,13 @@ export function createQuizAiService(options: QuizAiServiceOptions) {
     );
   }
 
-  return { requireManagedCourse, writeQuiz, draftForLecture, reviseQuestion };
+  return {
+    requireManagedCourse,
+    prepareLecture,
+    writeQuiz,
+    draftForLecture,
+    reviseQuestion,
+  };
 }
 
 export type QuizAiService = ReturnType<typeof createQuizAiService>;

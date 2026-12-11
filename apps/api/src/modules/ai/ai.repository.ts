@@ -47,18 +47,23 @@ export async function spendSince(database: DatabaseExecutor, since: Date) {
   return Number(row?.cost ?? 0);
 }
 
-/** One person's calls of one feature since `since` (their rate limit). */
+/**
+ * One person's calls since `since` (their rate limit), leaving out the
+ * features in `except`: those have a cap of their own.
+ */
 export async function countCallsSince(
   database: DatabaseExecutor,
   userId: string,
   since: Date,
+  except: readonly string[] = [],
 ) {
-  const row = await database
+  let query = database
     .selectFrom("ai_usage")
     .select(sql<string>`count(*)`.as("calls"))
     .where("user_id", "=", userId)
-    .where("created_at", ">=", since)
-    .executeTakeFirst();
+    .where("created_at", ">=", since);
+  if (except.length > 0) query = query.where("feature", "not in", [...except]);
+  const row = await query.executeTakeFirst();
   return Number(row?.calls ?? 0);
 }
 

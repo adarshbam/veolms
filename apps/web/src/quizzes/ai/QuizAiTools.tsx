@@ -60,9 +60,11 @@ export function QuizAiWriter({
   ]);
   const [guidance, setGuidance] = useState("");
   const [summary, setSummary] = useState<string | null>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
 
   const write = async () => {
     setSummary(null);
+    setWarnings([]);
     const result = await writer.write({
       count,
       level,
@@ -78,6 +80,7 @@ export function QuizAiWriter({
         : result.summary ||
             "The AI found nothing to ask about in this lecture.",
     );
+    setWarnings(result.warnings);
     setOpen(false);
   };
 
@@ -99,6 +102,18 @@ export function QuizAiWriter({
           <p role="status" className="text-xs text-(--text-secondary)">
             {summary}
           </p>
+        ) : null}
+        {warnings.length > 0 ? (
+          <div className="grid gap-1 text-xs text-(--text-secondary)">
+            <p className="font-semibold">Worth a look</p>
+            <ul className="grid list-disc gap-0.5 pl-4">
+              {warnings.map((warning) => (
+                <li key={warning} className="[overflow-wrap:anywhere]">
+                  {warning}
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : null}
       </div>
     );

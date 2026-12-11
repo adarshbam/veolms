@@ -1024,6 +1024,12 @@ export function createAiService(options: AiServiceOptions) {
     }
   }
 
+  /**
+   * Features that are a step of other work and have a cap of their own:
+   * their calls do not use up the person's allowance for what they asked.
+   */
+  const OWN_CAP_FEATURES: readonly AiFeature[] = ["confusion.summary"];
+
   /** AI on, the model's key, the person's burst limit and the budget. */
   async function admit(
     state: AiState,
@@ -1039,6 +1045,7 @@ export function createAiService(options: AiServiceOptions) {
           database,
           request.userId,
           new Date(Date.now() - WINDOW_MS),
+          OWN_CAP_FEATURES,
         );
     if (recent >= CALLS_PER_WINDOW)
       throw new AppError(

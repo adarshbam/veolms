@@ -176,8 +176,13 @@ export function createConfusionService(options: ConfusionServiceOptions) {
   ): Promise<ConfusionSummary> {
     let row: Awaited<ReturnType<typeof repo.findSummary>>;
     try {
-      row = await repo.findSummary(database, lessonId);
-      const useComments = await ai.usesLearnerComments();
+      const [found, useComments] = await Promise.all([
+        repo.findSummary(database, lessonId),
+        ai.usesLearnerComments(),
+      ]);
+      // With the platform's switch off, a summary that was made from
+      // comments is not used: off means drafts do not draw on them.
+      row = useComments || found?.comment_count === 0 ? found : undefined;
       const commentsNow = useComments
         ? await repo.countLessonComments(database, courseId, lessonId)
         : 0;

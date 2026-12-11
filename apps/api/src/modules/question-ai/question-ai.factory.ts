@@ -10,6 +10,7 @@ import { createAuthoringService as createCodingAuthoringService } from "../codin
 import { createCourseService } from "../courses/course/course.service.ts";
 import { createLearningActivityCredit } from "../learning-progress/index.ts";
 import { createAssignmentService } from "../quizzes/assignments/assignment.service.ts";
+import { createConfusionService } from "../veo-ai/index.ts";
 import { createAuthoringService as createQuizAuthoringService } from "../quizzes/authoring/authoring.service.ts";
 import { createQuestionJobsService } from "./question-jobs.service.ts";
 import { createQuizAiService } from "./quiz-ai.service.ts";
@@ -45,7 +46,12 @@ export function createQuestionAiServices(input: {
     storage: input.services.storage ?? null,
     courseService,
   };
-  const quizAi = createQuizAiService({ ...contextDeps, ai });
+  const confusion = createConfusionService({
+    database: input.database,
+    ai,
+    authService: auth.authService,
+  });
+  const quizAi = createQuizAiService({ ...contextDeps, ai, confusion });
   const codingAi = createCodingAiService({
     database: input.database,
     ai,

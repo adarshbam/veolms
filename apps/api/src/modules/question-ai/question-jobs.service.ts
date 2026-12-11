@@ -589,9 +589,18 @@ export function createQuestionJobsService(options: QuestionJobsOptions) {
     let codingMade = 0;
 
     if (wantQuiz) {
+      // As for one lecture: what its learners find confusing goes into the
+      // text, and a question it already has is not written again. The
+      // drafts are reviewed before publishing, so warnings are not kept.
+      const lecture = await quizAi.prepareLecture(
+        actor,
+        job.course_id,
+        item.lesson_id,
+        signal,
+      );
       const quiz = await quizAi.writeQuiz(
         actor,
-        context,
+        lecture.context,
         {
           count: plan.questionsPerQuiz,
           level: plan.level,
@@ -600,7 +609,7 @@ export function createQuestionJobsService(options: QuestionJobsOptions) {
         },
         noop,
         signal,
-        run,
+        { ...run, livePrompts: lecture.livePrompts },
       );
       if (quiz.questions.length) {
         const created = await options.quizAuthoring.createQuizWithQuestions(

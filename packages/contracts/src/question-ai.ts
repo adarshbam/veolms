@@ -73,6 +73,8 @@ export const quizAiStreamEventSchema = z.discriminatedUnion("type", [
     title: z.string(),
     questions: z.array(createQuizQuestionRequestSchema),
     summary: z.string(),
+    /** Things worth a look before saving; left out when there are none. */
+    warnings: z.array(z.string()).optional(),
   }),
   z.strictObject({
     type: z.literal("error"),
