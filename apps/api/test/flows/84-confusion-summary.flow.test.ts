@@ -45,6 +45,8 @@ const sent: { system: string; user: string }[] = [];
 /** The quiz answers the fake gives, call by call; empty = three questions. */
 const quizAnswers: string[] = [];
 let summaryFails = false;
+/** When set, the summary call answers with this text, as it is. */
+let summaryAnswer: string | null = null;
 let questionNumber = 0;
 
 const fake: AiProvider = {
@@ -53,16 +55,18 @@ const fake: AiProvider = {
     let text: string;
     if (request.system.startsWith(SUMMARY_START)) {
       if (summaryFails) throw new Error("The summary call failed.");
-      text = JSON.stringify({
-        concepts: [
-          {
-            concept: "Event loop phases",
-            confuses: "They think timers always run first.",
-            comments: 3,
-            question: 1,
-          },
-        ],
-      });
+      text =
+        summaryAnswer ??
+        JSON.stringify({
+          concepts: [
+            {
+              concept: "Event loop phases",
+              confuses: "They think timers always run first.",
+              comments: 3,
+              question: 1,
+            },
+          ],
+        });
     } else {
       text =
         quizAnswers.shift() ??
@@ -108,7 +112,7 @@ const quizCalls = () =>
 
 const course = await createCourse(flow, {
   pricing: "free",
-  lessons: [{ preview: true }, {}, {}, {}, {}, {}, {}],
+  lessons: [{ preview: true }, {}, {}, {}, {}, {}, {}, {}],
 });
 const lesson = (n: number) => course.lessons[n]!.id;
 
@@ -311,6 +315,30 @@ await test("a failed summary call does not stop the quiz", async () => {
     .where("lesson_id", "=", lesson(5))
     .executeTakeFirst();
   assert.equal(row, undefined, "nothing is stored for a failed call");
+});
+
+await test("a summary answer that cannot be read is not stored; the next draft asks again", async () => {
+  await comment(learner, lesson(7), "What is a Buffer?");
+  await comment(learner, lesson(7), "Why is it not a string?");
+  await comment(learner, lesson(7), "What does utf8 change?");
+
+  summaryAnswer = "Sorry, here are my thoughts instead of JSON";
+  const before = summaryCalls().length;
+  const done = await draft(lesson(7));
+  summaryAnswer = null;
+
+  assert.equal(done.type, "done", JSON.stringify(done));
+  assert.equal(summaryCalls().length, before + 1, "the summary was tried");
+  const row = await flow.database
+    .selectFrom("lesson_confusion_summaries")
+    .select("lesson_id")
+    .where("lesson_id", "=", lesson(7))
+    .executeTakeFirst();
+  assert.equal(row, undefined, "an unreadable answer is not a summary");
+
+  assert.equal((await draft(lesson(7))).type, "done");
+  assert.equal(summaryCalls().length, before + 2, "asked again");
+  assert.match(quizCalls().at(-1)!.user, /What learners of this lecture find/);
 });
 
 const LIVE_PROMPT = "What does `setTimeout` do?";

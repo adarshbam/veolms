@@ -43,3 +43,35 @@ await test("a name inside a longer word is left alone", () => {
     "Use the Sharman library",
   );
 });
+
+await test("phone numbers written with brackets or dots", () => {
+  assert.equal(
+    scrubLearnerText(
+      "call (555) 123-4567 or 555.123.4567 or +1 (415) 555 2671",
+      [],
+    ),
+    "call [phone] or [phone] or [phone]",
+  );
+});
+
+await test("a version, a port and a short number are not a phone", () => {
+  const text = "Node 20.11.1 on port 3000, 1.5 times, 192.168.1.1";
+  assert.equal(scrubLearnerText(text, []), text);
+});
+
+await test("a link without http", () => {
+  assert.equal(
+    scrubLearnerText("see www.example.com/u/riya now", []),
+    "see [link] now",
+  );
+});
+
+await test("a two-letter name is removed as written, the same letters as a word are not", () => {
+  assert.equal(
+    scrubLearnerText("thanks Li, it is on. Om said so; li and om", [
+      "Li Na",
+      "Om Rao",
+    ]),
+    "thanks [name], it is on. [name] said so; li and om",
+  );
+});

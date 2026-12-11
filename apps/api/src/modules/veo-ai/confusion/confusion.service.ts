@@ -10,6 +10,7 @@ import {
   CONFUSION_VERSION,
 } from "./confusion.prompt.ts";
 import * as repo from "./confusion.repository.ts";
+import { withTimeLimit } from "./time-limit.ts";
 import {
   CONFUSION,
   enoughSignal,
@@ -34,6 +35,8 @@ export const EMPTY_CONFUSION: ConfusionSummary = Object.freeze({
 });
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
+/** The summary is a step before the person's own work: it gets this long. */
+const BUILD_TIME_LIMIT_MS = 30_000;
 
 export interface ConfusionServiceOptions {
   database: Kysely<Database>;
@@ -152,9 +155,11 @@ export function createConfusionService(options: ConfusionServiceOptions) {
       background: true,
       recipeVersion: CONFUSION_VERSION,
       via: run?.via,
-      signal: run?.signal,
+      signal: withTimeLimit(run?.signal, BUILD_TIME_LIMIT_MS),
     });
     const concepts = parseSummary(result.text, input, names);
+    // Not stored: the next draft asks again. The caller falls back.
+    if (!concepts) throw new Error("The summary answer could not be read.");
     await repo.saveSummary(database, {
       lesson_id: lessonId,
       course_id: courseId,

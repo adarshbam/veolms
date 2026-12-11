@@ -149,9 +149,11 @@ await test("parseSummary never throws, caps at 6, scrubs, maps the wrong share",
     comments: [c(), c(), c()],
     questions: [kept({ wrongShare: 0.62 })],
   };
-  assert.deepEqual(parseSummary("not json", input, []), []);
-  assert.deepEqual(parseSummary('{"concepts":"no"}', input, []), []);
-  assert.deepEqual(parseSummary("null", input, []), []);
+  // An answer that cannot be read is not "nothing confuses them".
+  assert.equal(parseSummary("not json", input, []), null);
+  assert.equal(parseSummary('{"concepts":"no"}', input, []), null);
+  assert.equal(parseSummary("null", input, []), null);
+  assert.deepEqual(parseSummary('{"concepts":[]}', input, []), []);
   assert.deepEqual(
     parseSummary(
       '{"concepts":[null,7,{"concept":"","confuses":"x"}]}',
@@ -168,7 +170,7 @@ await test("parseSummary never throws, caps at 6, scrubs, maps the wrong share",
       question: n === 0 ? 1 : 0,
     })),
   });
-  const out = parseSummary(many, input, ["Riya"]);
+  const out = parseSummary(many, input, ["Riya"])!;
   assert.equal(out.length, 6);
   assert.equal(out[0]!.wrongShare, 0.62);
   assert.equal(out[1]!.wrongShare, null);
@@ -190,7 +192,7 @@ await test("parseSummary cuts long texts", () => {
     }),
     { comments: [c()], questions: [] },
     [],
-  );
+  )!;
   assert.equal(out[0]!.concept.length, 80);
   assert.equal(out[0]!.confuses.length, 240);
   assert.equal(out[0]!.comments, 0);

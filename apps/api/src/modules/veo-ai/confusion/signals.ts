@@ -161,23 +161,25 @@ export function isStale(
 }
 
 /**
- * The AI's answer as concepts. Never throws: an answer that is not the
- * asked shape gives none. Names are removed once more, the texts are cut,
- * and the counts are held to what the signals can support.
+ * The AI's answer as concepts. Never throws. An answer that cannot be read
+ * (not JSON, or no list of concepts) gives null: that is a failed answer,
+ * not "nothing confuses them", and must not be stored. Names are removed
+ * once more, the texts are cut, and the counts are held to what the
+ * signals can support.
  */
 export function parseSummary(
   json: string,
   input: SignalInput,
   names: readonly string[],
-): ConfusionConcept[] {
+): ConfusionConcept[] | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(json);
   } catch {
-    return [];
+    return null;
   }
   const raw = (parsed as { concepts?: unknown } | null)?.concepts;
-  if (!Array.isArray(raw)) return [];
+  if (!Array.isArray(raw)) return null;
 
   const concepts: ConfusionConcept[] = [];
   for (const item of raw) {

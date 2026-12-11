@@ -9,10 +9,13 @@
  */
 
 const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
-const LINK = /https?:\/\/[^\s<>"']+/giu;
+const LINK = /(?:https?:\/\/|www\.)[^\s<>"']+/giu;
 const MENTION = /@[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*/gu;
-/** An optional +, then 9 digits or more with spaces or dashes between. */
-const PHONE = /\+?\d(?:[ -]?\d){8,}/gu;
+/**
+ * An optional +, then 9 digits or more with spaces, dashes, dots or
+ * brackets between: "+91 98765 43210", "(555) 123-4567", "555.123.4567".
+ */
+const PHONE = /\+?\(?\d(?:[ .()-]{0,2}\d){8,}/gu;
 
 /** Part of a word in any script: a name is replaced only as a whole word. */
 const WORD = "[\\p{L}\\p{N}\\p{M}_]";
@@ -22,16 +25,37 @@ function escapeForRegex(text: string) {
   return text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
 
-/** Every name and each of its parts, longest first, short ones left out. */
+/** A two-letter name part ("Li", "Om") that is not written all in small letters. */
+function isShortName(token: string) {
+  return token.length === 2 && token !== token.toLowerCase();
+}
+
+/**
+ * Every name and each of its parts, longest first. Parts of two letters
+ * are kept apart: they are matched only as written ("Li", never "li"), so
+ * small words such as "on" and "is" are safe. One letter is never a name.
+ */
 function nameTokens(names: readonly string[]) {
   const tokens = new Set<string>();
+  const short = new Set<string>();
   for (const name of names) {
     const whole = name.trim().replace(/\s+/gu, " ");
     for (const token of [whole, ...whole.split(" ")]) {
       if (token.length >= MIN_NAME_CHARS) tokens.add(token.toLowerCase());
+      else if (isShortName(token)) short.add(token);
     }
   }
-  return [...tokens].sort((left, right) => right.length - left.length);
+  return {
+    tokens: [...tokens].sort((left, right) => right.length - left.length),
+    short: [...short],
+  };
+}
+
+function wholeWord(tokens: readonly string[], flags: string) {
+  return new RegExp(
+    `(?<!${WORD})(?:${tokens.map(escapeForRegex).join("|")})(?!${WORD})`,
+    flags,
+  );
 }
 
 export function scrubLearnerText(
@@ -44,13 +68,9 @@ export function scrubLearnerText(
     .replace(MENTION, "[name]")
     .replace(PHONE, "[phone]");
 
-  const tokens = nameTokens(names);
-  if (tokens.length > 0) {
-    const pattern = new RegExp(
-      `(?<!${WORD})(?:${tokens.map(escapeForRegex).join("|")})(?!${WORD})`,
-      "giu",
-    );
-    clean = clean.replace(pattern, "[name]");
-  }
+  const { tokens, short } = nameTokens(names);
+  if (tokens.length > 0)
+    clean = clean.replace(wholeWord(tokens, "giu"), "[name]");
+  if (short.length > 0) clean = clean.replace(wholeWord(short, "gu"), "[name]");
   return clean;
 }
