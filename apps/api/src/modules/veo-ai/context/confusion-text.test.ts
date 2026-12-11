@@ -12,11 +12,11 @@ const base = {
   text: "# Course: C",
 };
 
-test("no concepts: the same context object", () => {
+await test("no concepts: the same context object", () => {
   assert.equal(withConfusion(base, EMPTY_CONFUSION), base);
 });
 
-test("concepts are added under a labelled heading", () => {
+await test("concepts are added under a labelled heading", () => {
   const out = withConfusion(base, {
     builtAt: null,
     concepts: [
@@ -46,7 +46,7 @@ test("concepts are added under a labelled heading", () => {
   assert.equal(out.lessonTitle, "L");
 });
 
-test("one comment, quiz results alone, and neither", () => {
+await test("one comment, quiz results alone, and neither", () => {
   const concept = { concept: "X", confuses: "Y." };
   const out = withConfusion(base, {
     builtAt: null,

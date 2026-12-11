@@ -18,19 +18,19 @@ function question(
   };
 }
 
-test("samePrompt ignores case, backticks, quotes, spacing and end punctuation", () => {
+await test("samePrompt ignores case, backticks, quotes, spacing and end punctuation", () => {
   assert.equal(samePrompt("  What is  `x`?  ", "what is x"), true);
   assert.equal(samePrompt('What does "map" do?', "What does map do."), true);
   assert.equal(samePrompt("What does map do?", "What does filter do?"), false);
 });
 
-test("samePrompt keeps operators: code questions that differ stay different", () => {
+await test("samePrompt keeps operators: code questions that differ stay different", () => {
   assert.equal(samePrompt("What is 2 + 2?", "What is 2 - 2?"), false);
   assert.equal(samePrompt("Is a == b?", "Is a === b?"), false);
   assert.equal(samePrompt("What is i++?", "What is i--?"), false);
 });
 
-test("a repeat of a live question is an error", () => {
+await test("a repeat of a live question is an error", () => {
   const result = checkQuizDraft([question("What does `setTimeout` do?")], {
     livePrompts: ["what does setTimeout do"],
   });
@@ -43,7 +43,7 @@ test("a repeat of a live question is an error", () => {
   ]);
 });
 
-test("right answer always first: one warning for the draft", () => {
+await test("right answer always first: one warning for the draft", () => {
   const five = Array.from({ length: 5 }, (_, n) =>
     question(`Q${n}`, { rightAt: 0 }),
   );
@@ -56,7 +56,7 @@ test("right answer always first: one warning for the draft", () => {
   ]);
 });
 
-test("the same place in 3 of 5 is not yet a pattern; 4 of 5 is", () => {
+await test("the same place in 3 of 5 is not yet a pattern; 4 of 5 is", () => {
   const draft = (same: number) =>
     Array.from({ length: 5 }, (_, n) =>
       question(`Q${n}`, { rightAt: n < same ? 2 : n % 2 }),
@@ -71,14 +71,14 @@ test("the same place in 3 of 5 is not yet a pattern; 4 of 5 is", () => {
   ]);
 });
 
-test("three single-choice questions are too few to warn", () => {
+await test("three single-choice questions are too few to warn", () => {
   const three = Array.from({ length: 3 }, (_, n) =>
     question(`Q${n}`, { rightAt: 0 }),
   );
   assert.deepEqual(checkQuizDraft(three, { livePrompts: [] }).warnings, []);
 });
 
-test("true/false and multiple-choice questions are not counted for the place", () => {
+await test("true/false and multiple-choice questions are not counted for the place", () => {
   const mixed = [
     ...Array.from({ length: 3 }, (_, n) => question(`Q${n}`, { rightAt: 0 })),
     ...Array.from({ length: 4 }, (_, n) =>
@@ -92,7 +92,7 @@ test("true/false and multiple-choice questions are not counted for the place", (
   assert.deepEqual(checkQuizDraft(mixed, { livePrompts: [] }).warnings, []);
 });
 
-test("a much longer right option warns", () => {
+await test("a much longer right option warns", () => {
   const long = question("Q", {
     options: [
       "no",
@@ -109,7 +109,7 @@ test("a much longer right option warns", () => {
   ]);
 });
 
-test("a clean draft passes with nothing to say", () => {
+await test("a clean draft passes with nothing to say", () => {
   const mixed = [0, 1, 2, 1].map((at, n) => question(`Q${n}`, { rightAt: at }));
   assert.deepEqual(checkQuizDraft(mixed, { livePrompts: [] }), {
     ok: true,

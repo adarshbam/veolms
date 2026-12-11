@@ -53,7 +53,7 @@ const kept = (
   ...over,
 });
 
-test("shapeSignals scrubs, clips and stops at the total limit", () => {
+await test("shapeSignals scrubs, clips and stops at the total limit", () => {
   const long = "x".repeat(2_000);
   const comments = Array.from({ length: 50 }, (_, n) =>
     comment({ text: `Riya asks ${long}`, id: String(n) }),
@@ -72,7 +72,7 @@ test("shapeSignals scrubs, clips and stops at the total limit", () => {
   assert.ok(input.comments.length >= 20);
 });
 
-test("a thread with hundreds of replies stays inside the total limit", () => {
+await test("a thread with hundreds of replies stays inside the total limit", () => {
   const replies = Array.from({ length: 300 }, (_, n) => ({
     id: String(n),
     text: `Riya says ${"y".repeat(590)}`,
@@ -90,7 +90,7 @@ test("a thread with hundreds of replies stays inside the total limit", () => {
   assert.ok(sent.replies.length < 300);
 });
 
-test("only questions with 5 answers or more, worst first, at most 10", () => {
+await test("only questions with 5 answers or more, worst first, at most 10", () => {
   const input = shapeSignals(
     [],
     [q("a", 4, 4), q("b", 10, 2), q("c", 10, 9)],
@@ -106,7 +106,7 @@ test("only questions with 5 answers or more, worst first, at most 10", () => {
   assert.equal(shapeSignals([], many, []).questions.length, 10);
 });
 
-test("enoughSignal: 3 comments, or any kept question", () => {
+await test("enoughSignal: 3 comments, or any kept question", () => {
   assert.equal(enoughSignal({ comments: [c(), c()], questions: [] }), false);
   assert.equal(
     enoughSignal({ comments: [c(), c(), c()], questions: [] }),
@@ -115,7 +115,7 @@ test("enoughSignal: 3 comments, or any kept question", () => {
   assert.equal(enoughSignal({ comments: [], questions: [kept()] }), true);
 });
 
-test("isStale: no row, 14 days, 5 new comments", () => {
+await test("isStale: no row, 14 days, 5 new comments", () => {
   const now = new Date("2026-12-20T00:00:00Z");
   assert.equal(isStale(undefined, now, 0), true);
   assert.equal(
@@ -144,7 +144,7 @@ test("isStale: no row, 14 days, 5 new comments", () => {
   );
 });
 
-test("parseSummary never throws, caps at 6, scrubs, maps the wrong share", () => {
+await test("parseSummary never throws, caps at 6, scrubs, maps the wrong share", () => {
   const input = {
     comments: [c(), c(), c()],
     questions: [kept({ wrongShare: 0.62 })],
@@ -176,7 +176,7 @@ test("parseSummary never throws, caps at 6, scrubs, maps the wrong share", () =>
   assert.ok(!out[0]!.confuses.includes("Riya"));
 });
 
-test("parseSummary cuts long texts", () => {
+await test("parseSummary cuts long texts", () => {
   const out = parseSummary(
     JSON.stringify({
       concepts: [
@@ -197,7 +197,7 @@ test("parseSummary cuts long texts", () => {
   assert.equal(out[0]!.wrongShare, null);
 });
 
-test("signalsHash is the same for the same input and differs for another", () => {
+await test("signalsHash is the same for the same input and differs for another", () => {
   const one = { comments: [c({ text: "a" }), c(), c()], questions: [] };
   const same = { comments: [c({ text: "a" }), c(), c()], questions: [] };
   const other = { comments: [c({ text: "b" }), c(), c()], questions: [] };
@@ -206,7 +206,7 @@ test("signalsHash is the same for the same input and differs for another", () =>
   assert.match(signalsHash(one), /^[0-9a-f]{64}$/);
 });
 
-test("signalsText numbers the comments and the quiz questions", () => {
+await test("signalsText numbers the comments and the quiz questions", () => {
   const text = signalsText({
     comments: [
       c({
@@ -242,7 +242,7 @@ test("signalsText numbers the comments and the quiz questions", () => {
   );
 });
 
-test("signalsText leaves out a part that has nothing", () => {
+await test("signalsText leaves out a part that has nothing", () => {
   assert.equal(
     signalsText({ comments: [c({ text: "Only this" })], questions: [] }),
     "Comments under the lecture:\nComment 1 (comment): Only this",
