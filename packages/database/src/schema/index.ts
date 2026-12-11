@@ -33,6 +33,7 @@ export * from "./chat.schema.ts";
 export * from "./editor-tokens.schema.ts";
 export * from "./coding-practice.schema.ts";
 export * from "./ai.schema.ts";
+export * from "./veo-ai.schema.ts";
 export * from "./question-generation.schema.ts";
 export * from "./assistant.schema.ts";
 export * from "./veo-agent.schema.ts";
@@ -271,6 +272,7 @@ import type {
   AiSettingsTable,
   AiUsageTable,
 } from "./ai.schema.ts";
+import type { LessonConfusionSummaryTable } from "./veo-ai.schema.ts";
 import type {
   QuestionGenerationItemTable,
   QuestionGenerationJobTable,
@@ -498,6 +500,8 @@ export interface Database {
   ai_usage: AiUsageTable;
   ai_provider_keys: AiProviderKeyTable;
   ai_custom_models: AiCustomModelTable;
+  // VeoAI: what confuses each lecture's learners
+  lesson_confusion_summaries: LessonConfusionSummaryTable;
   // AI runs that write draft questions for a whole course
   question_generation_jobs: QuestionGenerationJobTable;
   question_generation_items: QuestionGenerationItemTable;

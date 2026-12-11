@@ -17,6 +17,8 @@ export interface AiSettingsTable {
   tier_models: Generated<Record<string, string>>;
   /** "auto" | "low" | "medium" | "high". */
   effort: Generated<string>;
+  /** Learner comments (names removed) may be sent to the AI provider. */
+  use_learner_comments: Generated<boolean>;
   updated_by: string | null;
   updated_at: Generated<Date>;
 }
@@ -66,5 +68,9 @@ export interface AiUsageTable {
   /** Numeric: read as a string. */
   cost_usd: Generated<string>;
   duration_ms: Generated<number>;
+  /** Where the call came from: the app, or a teacher's own assistant. */
+  via: Generated<"app" | "mcp">;
+  /** Which version of the instructions wrote the answer, when known. */
+  recipe_version: Generated<string | null>;
   created_at: Generated<Date>;
 }
