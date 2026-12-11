@@ -11,6 +11,7 @@ import {
   type AiCustomModelRequest,
   type AiEffort,
   type AiEffortSetting,
+  type AiCallVia,
   type AiFeature,
   type AiModel,
   type AiModelInfo,
@@ -90,6 +91,10 @@ export interface AiRunRequest extends Omit<
   model?: string;
   /** Or one of the tiers (economy / balanced / best) set in Platform → AI. */
   tier?: AiTier;
+  /** Where the call came from; the app when left out. */
+  via?: AiCallVia;
+  /** Which version of the feature's instructions is asking. */
+  recipeVersion?: string | null;
 }
 
 /** One scoring call (Jev): a text judged against levels, lowest first. */
@@ -418,6 +423,7 @@ export function createAiService(options: AiServiceOptions) {
         state.row?.monthly_budget_usd == null
           ? null
           : Number(state.row.monthly_budget_usd),
+      useLearnerComments: state.row?.use_learner_comments ?? true,
       updatedAt: state.row?.updated_at
         ? new Date(state.row.updated_at).toISOString()
         : null,
@@ -530,6 +536,8 @@ export function createAiService(options: AiServiceOptions) {
         request.monthlyBudgetUsd === null
           ? null
           : request.monthlyBudgetUsd.toFixed(2);
+    if (request.useLearnerComments !== undefined)
+      values.use_learner_comments = request.useLearnerComments;
     await repo.saveSettings(database, values);
     // The key and workspace fields are Anthropic's (pages from before
     // there were providers).
@@ -792,7 +800,10 @@ export function createAiService(options: AiServiceOptions) {
   }
 
   async function record(
-    request: Pick<AiRunRequest, "feature" | "userId" | "subjectId">,
+    request: Pick<
+      AiRunRequest,
+      "feature" | "userId" | "subjectId" | "via" | "recipeVersion"
+    >,
     model: AiModelInfo,
     answeredBy: string,
     status: "ok" | "error" | "refused" | "cancelled",
@@ -821,6 +832,8 @@ export function createAiService(options: AiServiceOptions) {
         cache_write_tokens: counts.cacheWriteTokens,
         cost_usd: costOf(model, counts).toFixed(6),
         duration_ms: Date.now() - started,
+        via: request.via ?? "app",
+        recipe_version: request.recipeVersion ?? null,
       })
       // The ledger must never turn a finished answer into a failure.
       .catch(() => undefined);
@@ -1047,7 +1060,10 @@ export function createAiService(options: AiServiceOptions) {
 
   /** Writes the failed call to the ledger and explains it to the person. */
   async function failed(
-    request: Pick<AiRunRequest, "feature" | "userId" | "subjectId">,
+    request: Pick<
+      AiRunRequest,
+      "feature" | "userId" | "subjectId" | "via" | "recipeVersion"
+    >,
     model: AiModelInfo,
     started: number,
     error: unknown,
@@ -1156,9 +1172,29 @@ export function createAiService(options: AiServiceOptions) {
     }
   }
 
+  /**
+   * Learner comments (names removed) may be sent to the AI provider: the
+   * switch in Platform → AI. On until an admin turns it off.
+   */
+  async function usesLearnerComments(): Promise<boolean> {
+    const state = await readState();
+    return state.row?.use_learner_comments ?? true;
+  }
+
+  /** One person's calls of one feature since `since`: a feature's own cap. */
+  async function featureCallsSince(
+    userId: string,
+    feature: AiFeature,
+    since: Date,
+  ): Promise<number> {
+    return await repo.countFeatureCallsSince(database, userId, feature, since);
+  }
+
   return {
     getSettings,
     updateSettings,
+    usesLearnerComments,
+    featureCallsSince,
     saveProvider,
     addModel,
     removeModel,
