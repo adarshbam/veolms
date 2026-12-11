@@ -248,6 +248,11 @@ export function createAuthService({
     return userRepository.listUserDisplayNamesByIds(database, userIds);
   }
 
+  /** Usernames and display names, to take them out of text sent outside. */
+  function listUserNamesByIds(userIds: readonly string[]) {
+    return userRepository.listUserNamesByIds(database, userIds);
+  }
+
   /** Bulk name and email lookup, for staff lists that search by either. */
   function listUserNamesAndEmailsByIds(userIds: readonly string[]) {
     return userRepository.listUserNamesAndEmailsByIds(database, userIds);
@@ -1907,6 +1912,7 @@ export function createAuthService({
     findUserById,
     findUserByIdForNotification,
     listUserDisplayNamesByIds,
+    listUserNamesByIds,
     listUserNamesAndEmailsByIds,
     listUserCardsByIds,
     findUserCardByUsername,
