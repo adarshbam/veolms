@@ -20,6 +20,8 @@ function setup(over: { allowed?: boolean; recent?: number } = {}) {
   const outline = defineTool({
     name: "get_course_outline",
     kind: "read",
+    door: "get_course_outline",
+    ownership: { by: "registry" },
     input: z.strictObject({ courseId: z.uuid() }),
     output: z.object({ title: z.string() }),
     permission: "course.read",
@@ -146,6 +148,8 @@ await test("a tool that throws writes a failed row; output not matching its sche
     defineTool({
       name: "get_house_standard",
       kind: "read",
+      door: "get_house_standard",
+      ownership: { by: "registry" },
       input: z.strictObject({}),
       output: z.object({ title: z.string() }),
       permission: "course.read",
@@ -157,6 +161,8 @@ await test("a tool that throws writes a failed row; output not matching its sche
     defineTool({
       name: "list_my_courses",
       kind: "read",
+      door: "list_my_courses",
+      ownership: { by: "registry" },
       input: z.strictObject({}),
       output: z.object({ title: z.string() }),
       permission: "course.read",

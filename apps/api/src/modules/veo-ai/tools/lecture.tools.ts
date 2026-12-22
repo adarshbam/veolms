@@ -28,6 +28,8 @@ export async function requireLesson(
 export const getLectureMaterial = defineTool({
   name: "get_lecture_material",
   kind: "read",
+  door: "get_lecture_material",
+  ownership: { by: "registry" },
   input: getLectureMaterialInputSchema,
   output: getLectureMaterialOutputSchema,
   permission: "course.read",
@@ -40,6 +42,8 @@ export const getLectureMaterial = defineTool({
 export const getConfusionSummary = defineTool({
   name: "get_confusion_summary",
   kind: "read",
+  door: "get_confusion_summary",
+  ownership: { by: "registry" },
   input: getConfusionSummaryInputSchema,
   output: getConfusionSummaryOutputSchema,
   permission: "course.read",

@@ -1,6 +1,7 @@
 import type {
   AiCallVia,
   Permission,
+  VeoAiDoor,
   VeoAiToolKind,
   VeoAiToolName,
   VeoAiToolOutcome,
@@ -19,12 +20,28 @@ export interface ToolActor {
 }
 
 /**
+ * Where a job's ownership check lives (chat-first design, P1 checklist):
+ * the registry's course check on `courseOf`, the service it calls, its own
+ * code, or none because it reads nothing of the academy's.
+ */
+export type ToolOwnership =
+  | { by: "registry" }
+  | { by: "service"; where: string }
+  | { by: "job"; where: string }
+  | { by: "none"; why: string };
+
+/**
  * One VeoAI tool: a plain function `(services, actor, input) -> output`.
  * It never reads the request: the app's route and MCP later both call it.
  */
 export interface ToolDefinition<In, Out, Services> {
   name: VeoAiToolName;
   kind: VeoAiToolKind;
+  /** The tool or door an AI app reaches it through. */
+  door: VeoAiDoor;
+  /** Its action inside the door; none for a plain tool. */
+  action?: string;
+  ownership: ToolOwnership;
   input: z.ZodType<In>;
   output: z.ZodType<Out>;
   /** Checked with `assertCanManageCourse` on the course `courseOf` names. */
@@ -46,6 +63,23 @@ export function defineTool<In, Out, Services = unknown>(
   tool: ToolDefinition<In, Out, Services>,
 ) {
   return tool;
+}
+
+/** The job behind a door's action (a plain tool has no action). */
+export function findJob<T extends { door: VeoAiDoor; action?: string }>(
+  tools: readonly T[],
+  door: VeoAiDoor,
+  action?: string,
+): T | undefined {
+  return tools.find((tool) => tool.door === door && tool.action === action);
+}
+
+/** Every job behind one door. */
+export function jobsOf<T extends { door: VeoAiDoor }>(
+  tools: readonly T[],
+  door: VeoAiDoor,
+): T[] {
+  return tools.filter((tool) => tool.door === door);
 }
 
 export interface ToolCallRow {

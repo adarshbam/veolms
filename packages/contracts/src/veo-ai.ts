@@ -20,6 +20,48 @@ export const veoAiToolNameSchema = z.enum([
 ]);
 export type VeoAiToolName = z.infer<typeof veoAiToolNameSchema>;
 
+/**
+ * What a person's own AI app sees (chat-first design, section 4): nine
+ * plain tools and fifteen doors, one per area and kind. A door takes
+ * `{ action, input }`; each action is one toolbox job.
+ */
+export const veoAiDoorSchema = z.enum([
+  "whoami",
+  "check_confirm",
+  "list_my_courses",
+  "get_course_outline",
+  "get_lecture_material",
+  "get_confusion_summary",
+  "get_house_standard",
+  "check_draft",
+  "save_draft",
+  "courses_read",
+  "courses_change",
+  "teaching_read",
+  "teaching_change",
+  "insights_read",
+  "learners_read",
+  "learners_change",
+  "money_read",
+  "money_change",
+  "comms_read",
+  "comms_change",
+  "team_read",
+  "team_change",
+  "platform_read",
+  "platform_change",
+]);
+export type VeoAiDoor = z.infer<typeof veoAiDoorSchema>;
+
+const changeDoors = new Set<VeoAiDoor>(["save_draft"]);
+/** A read door holds read jobs; a change door holds change and confirm jobs. */
+export const VEO_AI_DOOR_KIND = Object.fromEntries(
+  veoAiDoorSchema.options.map((door) => [
+    door,
+    door.endsWith("_change") || changeDoors.has(door) ? "change" : "read",
+  ]),
+) as Record<VeoAiDoor, "read" | "change">;
+
 /** A read changes nothing; a change saves a draft. */
 export const veoAiToolKindSchema = z.enum(["read", "change"]);
 export type VeoAiToolKind = z.infer<typeof veoAiToolKindSchema>;

@@ -12,6 +12,8 @@ import type { ToolServices } from "./tool-services.ts";
 export const listMyCourses = defineTool({
   name: "list_my_courses",
   kind: "read",
+  door: "list_my_courses",
+  ownership: { by: "service", where: "course.service.ts:listMyCourses" },
   input: listMyCoursesInputSchema,
   output: listMyCoursesOutputSchema,
   permission: "course.read",
@@ -37,6 +39,8 @@ export const listMyCourses = defineTool({
 export const getCourseOutline = defineTool({
   name: "get_course_outline",
   kind: "read",
+  door: "get_course_outline",
+  ownership: { by: "registry" },
   input: getCourseOutlineInputSchema,
   output: getCourseOutlineOutputSchema,
   permission: "course.read",
