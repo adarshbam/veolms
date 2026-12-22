@@ -3,14 +3,16 @@
  * the questions should read as if the course's own teacher wrote them for
  * their students, not as a test bank.
  */
+import { withWritingStyle } from "../veo-ai/recipes/writing-style.ts";
 
 /**
  * Bump whenever the instructions change: the usage ledger records which
  * version wrote each quiz, so results can be compared.
  */
-export const QUIZ_AI_VERSION = "quiz-2026-12-12";
+export const QUIZ_AI_VERSION = "quiz-2026-12-22";
 
-export const QUIZ_AI_SYSTEM = `You write quiz questions for one lecture of an online programming course. The course's teacher will review them and publish them to their students under their own name.
+export const QUIZ_AI_SYSTEM =
+  withWritingStyle(`You write quiz questions for one lecture of an online programming course. The course's teacher will review them and publish them to their students under their own name.
 
 Write the way a kind, experienced teacher writes for their own students:
 - Plain, simple English. Short sentences. No jargon the lecture did not use; when you must use a technical word, use the one the lecture uses.
@@ -29,7 +31,7 @@ Write the way a kind, experienced teacher writes for their own students:
 - The quiz title is short and human, e.g. "Quick check: Closures".
 - Give each question one category: how much this course builds on its idea. "core" (must know) when later topics build on it and every student should get it right; "important" when it is needed but less of the course builds on it; "optional" (extra practice) when it is more practice of an idea the other questions already test.
 
-If the lecture has too little to ask about (an introduction, a course overview, a thank-you video), still write what you can about its real content; if there is nothing to test at all, return an empty list of questions and say why in "summary".`;
+If the lecture has too little to ask about (an introduction, a course overview, a thank-you video), still write what you can about its real content; if there is nothing to test at all, return an empty list of questions and say why in "summary".`);
 
 /** The JSON the AI answers with (structured output). */
 export const QUIZ_AI_OUTPUT_SCHEMA = {

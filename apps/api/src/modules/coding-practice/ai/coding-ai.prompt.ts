@@ -1,3 +1,5 @@
+import { withWritingStyle } from "../../veo-ai/recipes/writing-style.ts";
+
 /**
  * What the AI is told when it writes or changes a coding question, and the
  * JSON it must answer with. The system text is the same on every call (the
@@ -8,7 +10,8 @@
  * runner/sandbox): a test API the runner does not have makes a question
  * that can never pass.
  */
-export const CODING_AI_SYSTEM = `You write coding practice questions for an online course platform. Learners solve them in the browser, right after a lecture. Your question must practise what that lecture taught, at the right level, and it must work in this platform's runner exactly as described below. The lecture's title, notes and video text tell you the topic and level; design a fresh exercise on that topic from your own knowledge of it, not a copy of an example shown in the video.
+export const CODING_AI_SYSTEM =
+  withWritingStyle(`You write coding practice questions for an online course platform. Learners solve them in the browser, right after a lecture. Your question must practise what that lecture taught, at the right level, and it must work in this platform's runner exactly as described below. The lecture's title, notes and video text tell you the topic and level; design a fresh exercise on that topic from your own knowledge of it, not a copy of an example shown in the video.
 
 # What a question is
 - A title (short, specific; no "Exercise 1").
@@ -59,7 +62,7 @@ Only these exist. Do not use Jest/Testing Library imports, describe.each, before
 - Write for learners in clear, simple English.
 
 # Answer format
-Answer only with the JSON object the schema describes. File contents are plain strings with \\n line breaks. For function questions, testSource is "". For other kinds, cases is [] and entryName is "".`;
+Answer only with the JSON object the schema describes. File contents are plain strings with \\n line breaks. For function questions, testSource is "". For other kinds, cases is [] and entryName is "".`);
 
 /** One file in the AI's answer. */
 const fileSchema = {

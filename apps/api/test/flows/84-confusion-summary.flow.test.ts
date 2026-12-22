@@ -495,7 +495,7 @@ await test("the ledger names the feature, where the call came from and the instr
       (row) =>
         row.feature === "quiz.generate" &&
         row.via === "app" &&
-        row.recipe_version === "quiz-2026-12-12",
+        row.recipe_version === "quiz-2026-12-22",
     ),
     JSON.stringify(rows),
   );
