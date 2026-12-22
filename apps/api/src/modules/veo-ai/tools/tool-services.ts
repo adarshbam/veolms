@@ -23,7 +23,10 @@ export interface ToolServices extends LectureContextDeps {
   >;
   quizAssignments: Pick<AssignmentService, "assign">;
   lessonFlags: (lessonIds: readonly string[]) => Promise<LessonFlags>;
-  /** Prompts of the questions learners of the lecture can meet now. */
+  /**
+   * Prompts the lecture's quiz already has: what learners meet now and its
+   * newest version, published or not (where a save writes).
+   */
   livePrompts: (courseId: string, lessonId: string) => Promise<string[]>;
   /** The quiz attached to the lecture, if any. */
   lessonQuizId: (courseId: string, lessonId: string) => Promise<string | null>;

@@ -5,6 +5,7 @@ import type {
   VeoAiToolName,
   VeoAiToolOutcome,
 } from "@veolms/contracts";
+import type { FastifyBaseLogger } from "fastify";
 import type { z } from "zod";
 import { AppError } from "../../../lib/errors.ts";
 
@@ -60,8 +61,18 @@ export interface ToolRunnerDeps<Services> {
   tools: readonly AnyTool<Services>[];
   services: Services;
   now?: () => Date;
-  countCallsSince: (userId: string, since: Date) => Promise<number>;
-  recordCall: (row: ToolCallRow) => Promise<void>;
+  /**
+   * Writes the call's audit row now, before the tool runs, and says how many
+   * calls the person made since `since` before this one. Count and insert are
+   * one step (under a lock), so calls sent at once cannot all see room left.
+   */
+  claimCall: (
+    row: ToolCallRow,
+    since: Date,
+  ) => Promise<{ id: string; before: number }>;
+  /** Sets how the claimed call ended. */
+  finishCall: (id: string, outcome: VeoAiToolOutcome) => Promise<void>;
+  logger?: Pick<FastifyBaseLogger, "error">;
   /** 404 when the course does not exist, 403 when the actor may not manage it. */
   assertCanManage: (
     actor: ToolActor,
@@ -94,20 +105,32 @@ export async function runTool<Services>(
       `There is no VeoAI tool named "${name.slice(0, 60)}".`,
     );
 
-  let courseId: string | null = null;
-  const record = (outcome: VeoAiToolOutcome) =>
-    deps.recordCall({
+  const parsed = tool.input.safeParse(rawInput ?? {});
+  const courseId = parsed.success ? tool.courseOf(parsed.data) : null;
+  const now = deps.now?.() ?? new Date();
+  // Until the call ends it reads "failed": a call cut off midway stays so.
+  const claim = await deps.claimCall(
+    {
       user_id: actor.id,
       tool: tool.name,
       kind: tool.kind,
       course_id: courseId,
       via,
-      outcome,
+      outcome: "failed",
+    },
+    new Date(now.getTime() - MINUTE_MS),
+  );
+  // The audit write never replaces the tool's own result or error.
+  const finish = (outcome: VeoAiToolOutcome) =>
+    deps.finishCall(claim.id, outcome).catch((error: unknown) => {
+      deps.logger?.error(
+        { err: error, tool: tool.name },
+        "VeoAI tool audit write failed",
+      );
     });
 
   let output: unknown;
   try {
-    const parsed = tool.input.safeParse(rawInput ?? {});
     if (!parsed.success)
       throw new AppError(
         400,
@@ -118,15 +141,7 @@ export async function runTool<Services>(
           message: issue.message,
         })),
       );
-    const input = parsed.data;
-    courseId = tool.courseOf(input);
-
-    const now = deps.now?.() ?? new Date();
-    const recent = await deps.countCallsSince(
-      actor.id,
-      new Date(now.getTime() - MINUTE_MS),
-    );
-    if (recent >= TOOL_CALLS_PER_MINUTE)
+    if (claim.before >= TOOL_CALLS_PER_MINUTE)
       throw new AppError(
         429,
         "VEO_AI_TOOL_LIMIT",
@@ -137,12 +152,12 @@ export async function runTool<Services>(
       await deps.assertCanManage(actor, courseId, tool.permission);
 
     output = tool.output.parse(
-      await tool.run(deps.services, actor, input, { via }),
+      await tool.run(deps.services, actor, parsed.data, { via }),
     );
   } catch (error) {
-    await record(outcomeOf(error));
+    await finish(outcomeOf(error));
     throw error;
   }
-  await record("ok");
+  await finish("ok");
   return output;
 }

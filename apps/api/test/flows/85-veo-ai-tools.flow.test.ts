@@ -404,4 +404,53 @@ await test("a good draft is saved as a draft; the published quiz stays as learne
   assert.ok(saves.every((row) => row.kind === "change"));
 });
 
+await test("saving the same questions again is refused: the lecture's draft counts as already asked", async () => {
+  // The hidden draft quiz the last test made, and the published quiz's
+  // editable version: neither is what learners see, both already hold these.
+  for (const [lessonId, prompt] of [
+    [emptyLesson, "Which phase runs timers?"],
+    [quizLesson, "Why is a timer late?"],
+  ] as const) {
+    const input = {
+      courseId: courseA.id,
+      lessonId,
+      questions: [question(prompt)],
+    };
+    const checked = await call<{ ok: boolean }>(
+      instructor,
+      "check_quiz",
+      input,
+    );
+    assert.equal(checked.status, 200, JSON.stringify(checked.body));
+    assert.equal(checked.body.data!.ok, false, `check: ${prompt}`);
+    const again = await call<{ saved: boolean }>(
+      instructor,
+      "save_quiz_draft",
+      input,
+    );
+    assert.equal(again.status, 200, JSON.stringify(again.body));
+    assert.equal(again.body.data!.saved, false, `save: ${prompt}`);
+  }
+});
+
+await test("calls sent all at once cannot pass the per-minute limit", async () => {
+  const busy = await signedUpLearner(flow, "toolbusy");
+  await grantPlatformRole(flow.database, {
+    userId: busy.userId,
+    roleId: SYSTEM_ROLES.instructor.id,
+  });
+  clearAllCaches();
+  const client = flow.visitor();
+  await client.signIn(busy.learner.email);
+
+  const statuses = (
+    await Promise.all(
+      Array.from({ length: 40 }, () => call(client, "list_my_courses")),
+    )
+  ).map((response) => response.status);
+  assert.equal(statuses.filter((status) => status === 200).length, 30);
+  assert.equal(statuses.filter((status) => status === 429).length, 10);
+  assert.equal((await auditOf(busy.userId)).length, 40);
+});
+
 await flow.close();

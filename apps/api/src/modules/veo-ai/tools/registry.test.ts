@@ -33,9 +33,14 @@ function setup(over: { allowed?: boolean; recent?: number } = {}) {
     tools: [outline],
     services: {},
     now: () => new Date("2026-12-22T10:00:00Z"),
-    countCallsSince: async () => over.recent ?? 0,
-    recordCall: async (row) => {
-      rows.push(row);
+    // The real claim counts and inserts under one lock; here nothing awaits between.
+    claimCall: async (row) => {
+      const before = (over.recent ?? 0) + rows.length;
+      rows.push({ ...row });
+      return { id: String(rows.length - 1), before };
+    },
+    finishCall: async (id, outcome) => {
+      rows[Number(id)]!.outcome = outcome;
     },
     assertCanManage: async (_actor, courseId, permission) => {
       checked.push(`${courseId}:${permission}`);
@@ -167,5 +172,63 @@ await test("a tool that throws writes a failed row; output not matching its sche
   assert.deepEqual(
     rows.map((row) => row.outcome),
     ["failed", "failed"],
+  );
+});
+
+await test("calls sent at once claim their place first: only the limit runs", async () => {
+  const { deps, ran } = setup();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const tool = deps.tools[0]!;
+  deps.tools = [
+    {
+      ...tool,
+      run: async (...args) => {
+        await gate;
+        return tool.run(...args);
+      },
+    },
+  ];
+  const settled = Promise.allSettled(
+    Array.from({ length: 40 }, () =>
+      runTool(deps, actor, "get_course_outline", { courseId: COURSE }, "app"),
+    ),
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  release();
+  const results = await settled;
+  assert.equal(ran(), TOOL_CALLS_PER_MINUTE);
+  assert.equal(
+    results.filter((result) => result.status === "rejected").length,
+    40 - TOOL_CALLS_PER_MINUTE,
+  );
+});
+
+await test("a failed audit write never replaces the tool's own result or error", async () => {
+  const { deps } = setup();
+  deps.finishCall = async () => {
+    throw new Error("audit down");
+  };
+  assert.deepEqual(
+    await runTool(
+      deps,
+      actor,
+      "get_course_outline",
+      { courseId: COURSE },
+      "app",
+    ),
+    { title: "Node" },
+  );
+  const refused = setup({ allowed: false });
+  refused.deps.finishCall = deps.finishCall;
+  await assert.rejects(
+    runTool(
+      refused.deps,
+      actor,
+      "get_course_outline",
+      { courseId: COURSE },
+      "app",
+    ),
+    (error: AppError) => error.statusCode === 403,
   );
 });

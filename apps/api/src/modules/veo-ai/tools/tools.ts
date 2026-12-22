@@ -10,8 +10,12 @@ import {
   saveQuizDraft,
 } from "./quiz.tools.ts";
 import type { AnyTool, ToolRunnerDeps } from "./registry.ts";
-import { countCallsSince, recordCall } from "./tool-calls.repository.ts";
-import { findLessonQuizId, listLessonFlags } from "./tools.repository.ts";
+import { claimCall, finishCall } from "./tool-calls.repository.ts";
+import {
+  findLessonQuizId,
+  listLessonFlags,
+  listLessonQuizLatestPrompts,
+} from "./tools.repository.ts";
 import { listLiveQuizQuestions } from "../context/lesson-quiz.repository.ts";
 import type { ToolServices } from "./tool-services.ts";
 
@@ -34,19 +38,21 @@ export function createToolRunnerDeps(
   const services: ToolServices = {
     ...built,
     lessonFlags: (lessonIds) => listLessonFlags(database, lessonIds),
-    livePrompts: async (courseId, lessonId) =>
-      (await listLiveQuizQuestions(database, courseId, lessonId)).map(
-        (question) => question.prompt,
-      ),
+    livePrompts: async (courseId, lessonId) => {
+      const [live, latest] = await Promise.all([
+        listLiveQuizQuestions(database, courseId, lessonId),
+        listLessonQuizLatestPrompts(database, courseId, lessonId),
+      ]);
+      return [...live.map((question) => question.prompt), ...latest];
+    },
     lessonQuizId: (courseId, lessonId) =>
       findLessonQuizId(database, courseId, lessonId),
   };
   return {
     tools: VEO_AI_TOOLS,
     services,
-    countCallsSince: (userId, since) =>
-      countCallsSince(database, userId, since),
-    recordCall: (row) => recordCall(database, row),
+    claimCall: (row, since) => claimCall(database, row, since),
+    finishCall: (id, outcome) => finishCall(database, id, outcome),
     assertCanManage: async (actor, courseId, permission) => {
       const course = await services.courseService.findCourseById(courseId);
       if (!course)

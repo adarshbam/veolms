@@ -74,3 +74,38 @@ export async function findLessonQuizId(
     .executeTakeFirst();
   return row?.quiz_id ?? null;
 }
+
+/**
+ * Prompts of the newest version of the quiz attached to a lecture, published
+ * or not: its editable copy, or a hidden draft quiz. A save writes there, so
+ * the same questions sent twice are caught as repeats.
+ */
+export async function listLessonQuizLatestPrompts(
+  database: DatabaseExecutor,
+  courseId: string,
+  lessonId: string,
+): Promise<string[]> {
+  const rows = await database
+    .selectFrom("quiz_assignments as assignment")
+    .innerJoin("quizzes as quiz", "quiz.id", "assignment.quiz_id")
+    .innerJoin("quiz_versions as version", "version.quiz_id", "quiz.id")
+    .innerJoin(
+      "quiz_questions as question",
+      "question.quiz_version_id",
+      "version.id",
+    )
+    .select("question.prompt")
+    .where("assignment.course_id", "=", courseId)
+    .where("assignment.lesson_id", "=", lessonId)
+    .where("assignment.deleted_at", "is", null)
+    .where("quiz.deleted_at", "is", null)
+    .where("question.deleted_at", "is", null)
+    .where("version.version_number", "=", (eb) =>
+      eb
+        .selectFrom("quiz_versions as newest")
+        .select((inner) => inner.fn.max("newest.version_number").as("max"))
+        .whereRef("newest.quiz_id", "=", "quiz.id"),
+    )
+    .execute();
+  return rows.map((row) => row.prompt);
+}

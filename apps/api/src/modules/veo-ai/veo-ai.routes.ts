@@ -17,14 +17,15 @@ const tags = ["VeoAI"];
 const veoAiRoutes: RoutePlugin = async (app, options) => {
   const { requires } = createPermissionPreHandlers(options.database);
   const built = createQuestionAiServices(options);
-  const controller = createVeoAiController(
-    createToolRunnerDeps(options.database, {
+  const controller = createVeoAiController({
+    ...createToolRunnerDeps(options.database, {
       ...built.contextDeps,
       confusion: built.confusion,
       quizAuthoring: built.quizAuthoring,
       quizAssignments: built.quizAssignments,
     }),
-  );
+    logger: app.log,
+  });
 
   app.post(
     "/veo-ai/tools/:name",

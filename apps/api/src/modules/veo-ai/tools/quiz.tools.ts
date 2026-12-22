@@ -63,7 +63,7 @@ export const getHouseStandard = defineTool({
       "A single-choice question has exactly one correct option.",
       "A multiple-choice question has at least one correct option.",
       "A true/false question has exactly two options, one correct.",
-      "No question repeats a question this lecture's published quiz already asks (case, quotes and end punctuation do not count).",
+      "No question repeats a question this lecture's quiz already has, published or still a draft (case, quotes and end punctuation do not count).",
     ],
     warnings: [
       `The right answer sits in the same place (for example option A) in more than ${SAME_PLACE_SHARE * 100}% of the single-choice questions (from ${MIN_FOR_PLACE} questions up).`,
