@@ -40,7 +40,17 @@ export function checkQuiz(
         index,
         message: `Question ${index + 1}: ${error.message}`,
       });
+      return;
     }
+    // The editor lets a true/false question keep two right options; a draft may not.
+    if (
+      question.questionType === "true_false" &&
+      question.options.filter((option) => option.isCorrect).length !== 1
+    )
+      shape.push({
+        index,
+        message: `Question ${index + 1}: True/False questions need exactly one correct option.`,
+      });
   });
   const gate = checkQuizDraft(questions, { livePrompts });
   const errors = [...shape, ...gate.errors].sort(
@@ -139,6 +149,13 @@ export const saveQuizDraft = defineTool({
       return { saved: true, quizId: existing, check };
     }
 
+    // Publish (hidden) and attach must both be allowed, or a lone quiz is left behind.
+    await services.assertCanManage(actor, input.courseId, "quiz.publish");
+    await services.assertCanManage(
+      actor,
+      input.courseId,
+      "quiz.settings.update",
+    );
     const created = await services.quizAuthoring.createQuizWithQuestions(
       actor,
       {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CreateQuizQuestionRequest } from "@veolms/contracts";
+import { AppError } from "../../../lib/errors.ts";
 import { WRITING_STYLE } from "../recipes/writing-style.ts";
 import {
   checkQuiz,
@@ -30,9 +31,17 @@ const question = (
   })),
 });
 
-function fakes(over: { quizId?: string | null } = {}) {
+function fakes(over: { quizId?: string | null; denied?: string } = {}) {
   const calls: string[] = [];
   const services = {
+    assertCanManage: async (
+      _actor: unknown,
+      _courseId: string,
+      permission: string,
+    ) => {
+      if (permission === over.denied)
+        throw new AppError(403, "FORBIDDEN", "Unauthorized course access.");
+    },
     courseService: {
       findLessonById: async () => ({ id: LESSON }),
     },
@@ -182,4 +191,42 @@ await test("save_quiz_draft on a lesson with a quiz adds to its draft version on
     "add:live-quiz:Fresh one?",
     "add:live-quiz:Another?",
   ]);
+});
+
+await test("check_quiz refuses a true/false question with other than exactly one correct option", () => {
+  const trueFalse = (right: number): CreateQuizQuestionRequest => ({
+    questionType: "true_false",
+    prompt: `Is this right ${right}?`,
+    points: 1,
+    options: ["True", "False"].map((text, index) => ({
+      text,
+      isCorrect: index < right,
+    })),
+  });
+  for (const right of [0, 2]) {
+    const result = checkQuiz([trueFalse(right)], []);
+    assert.equal(result.ok, false, `${right} right`);
+    assert.equal(result.errors[0]!.index, 0);
+  }
+  assert.equal(checkQuiz([trueFalse(1)], []).ok, true);
+});
+
+await test("save_quiz_draft on a lecture with no quiz checks quiz.publish before creating anything", async () => {
+  for (const denied of ["quiz.publish", "quiz.settings.update"]) {
+    const { services, calls } = fakes({ denied });
+    await assert.rejects(
+      saveQuizDraft.run(
+        services,
+        actor,
+        {
+          courseId: COURSE,
+          lessonId: LESSON,
+          questions: [question("Fresh one?")],
+        },
+        via,
+      ),
+      (error: AppError) => error.statusCode === 403,
+    );
+    assert.deepEqual(calls, [], denied);
+  }
 });

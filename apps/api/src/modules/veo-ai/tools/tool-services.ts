@@ -1,3 +1,4 @@
+import type { Permission } from "@veolms/contracts";
 import type { AssignmentService } from "../../quizzes/assignments/assignment.service.ts";
 import type { AuthoringService as QuizAuthoringService } from "../../quizzes/authoring/authoring.service.ts";
 import type { CourseService } from "../../courses/course/course.service.ts";
@@ -28,6 +29,12 @@ export interface ToolServices extends LectureContextDeps {
    * newest version, published or not (where a save writes).
    */
   livePrompts: (courseId: string, lessonId: string) => Promise<string[]>;
+  /** 404 when the course does not exist, 403 when the actor may not manage it. */
+  assertCanManage: (
+    actor: { id: string; roles: readonly string[] },
+    courseId: string,
+    permission: Permission,
+  ) => Promise<void>;
   /** The quiz attached to the lecture, if any. */
   lessonQuizId: (courseId: string, lessonId: string) => Promise<string | null>;
 }

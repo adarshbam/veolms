@@ -33,7 +33,10 @@ export const VEO_AI_TOOLS: readonly AnyTool<ToolServices>[] = [
 /** The runner's wiring: the audit table, the editors' course rule. */
 export function createToolRunnerDeps(
   database: Kysely<Database>,
-  built: Omit<ToolServices, "lessonFlags" | "livePrompts" | "lessonQuizId">,
+  built: Omit<
+    ToolServices,
+    "lessonFlags" | "livePrompts" | "lessonQuizId" | "assertCanManage"
+  >,
 ): ToolRunnerDeps<ToolServices> {
   const services: ToolServices = {
     ...built,
@@ -47,17 +50,18 @@ export function createToolRunnerDeps(
     },
     lessonQuizId: (courseId, lessonId) =>
       findLessonQuizId(database, courseId, lessonId),
+    assertCanManage: async (actor, courseId, permission) => {
+      const course = await built.courseService.findCourseById(courseId);
+      if (!course)
+        throw new AppError(404, "COURSE_NOT_FOUND", "Course not found.");
+      await assertCanManageCourse(database, actor, course, permission);
+    },
   };
   return {
     tools: VEO_AI_TOOLS,
     services,
     claimCall: (row, since) => claimCall(database, row, since),
     finishCall: (id, outcome) => finishCall(database, id, outcome),
-    assertCanManage: async (actor, courseId, permission) => {
-      const course = await services.courseService.findCourseById(courseId);
-      if (!course)
-        throw new AppError(404, "COURSE_NOT_FOUND", "Course not found.");
-      await assertCanManageCourse(database, actor, course, permission);
-    },
+    assertCanManage: services.assertCanManage,
   };
 }
