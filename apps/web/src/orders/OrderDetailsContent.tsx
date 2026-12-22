@@ -12,6 +12,7 @@ import {
   sidePanelIconButtonClasses,
   useSidePanel,
 } from "../components/SidePanel";
+import { Button } from "../components/Button";
 import { ordersService } from "../services/orders";
 import { useCapabilities } from "../services/authorization";
 import { CourseThumb } from "./CourseThumb";
@@ -116,42 +117,35 @@ export function OrderDetailsContent({
   if (free) {
     if (studentPath) {
       footer.push(
-        <button
+        <Button
           key="learner"
-          type="button"
           onClick={() => openPage(studentPath)}
-          className="col-span-2 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-(--accent) text-sm font-bold text-(--on-accent) hover:opacity-90"
+          className="col-span-2"
         >
           <User size={16} weight="bold" aria-hidden="true" />
           View learner
-        </button>,
+        </Button>,
       );
     }
   } else {
     if (canRefund) {
       footer.push(
-        <button
-          key="refund"
-          type="button"
-          onClick={requestRefund}
-          className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-(--border) text-sm font-bold text-rose-600 hover:bg-rose-500/10 dark:text-rose-400"
-        >
+        <Button key="refund" variant="danger" onClick={requestRefund}>
           <ArrowCounterClockwise size={15} weight="bold" aria-hidden="true" />
           Refund
-        </button>,
+        </Button>,
       );
     }
     if (hasInvoice) {
       footer.push(
-        <button
+        <Button
           key="invoice"
-          type="button"
           onClick={downloadInvoice}
-          className={`${footer.length ? "" : "col-span-2"} inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-(--accent) text-sm font-bold text-(--on-accent) hover:opacity-90`}
+          className={footer.length ? "" : "col-span-2"}
         >
           <DownloadSimple size={15} weight="bold" aria-hidden="true" />
           Download invoice
-        </button>,
+        </Button>,
       );
     }
   }
@@ -227,7 +221,7 @@ export function OrderDetailsContent({
                   {studentName}
                 </span>
                 {student.email && (
-                  <span className="block truncate font-mono text-xs text-(--muted)">
+                  <span className="block truncate text-xs text-(--muted)">
                     {student.email}
                   </span>
                 )}

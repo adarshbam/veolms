@@ -1,5 +1,6 @@
 import { memo, useState } from "react";
 import { CircleNotchIcon as CircleNotch } from "@phosphor-icons/react/CircleNotch";
+import { Button } from "../components/Button";
 import { getApiError } from "../lib/api-error";
 import { useRejectManualPayment } from "../services/payments";
 import { ASK_ADMIN_TO_REJECT_TRANSFER } from "./needsRefundHelpers";
@@ -21,16 +22,6 @@ export interface RejectTransferRequestActionProps {
   adminNotes: string;
   setNotice?: (message: string) => void;
 }
-
-const actionClass =
-  "inline-flex h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 transition-colors cursor-pointer disabled:pointer-events-none disabled:opacity-50";
-const neutralClass =
-  "border-[color-mix(in_srgb,var(--text)_12%,transparent)] bg-[color-mix(in_srgb,var(--surface-strong)_80%,transparent)] text-(--muted) hover:border-(--accent) hover:text-(--accent-ink,var(--accent))";
-const dangerClass =
-  "border-rose-500/25 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20";
-// On a span: the app's buttons inherit their font, so size and weight set
-// on the button itself would not apply.
-const labelClass = "text-[11px] font-semibold";
 
 /**
  * Closes a transfer a learner reported for an order that was then paid
@@ -73,7 +64,7 @@ export const RejectTransferRequestAction = memo(
 
     if (!canReject) {
       return (
-        <p className={`flex h-7 items-center text-(--muted) ${labelClass}`}>
+        <p className="m-0 flex h-10 items-center text-xs font-semibold text-(--muted)">
           {ASK_ADMIN_TO_REJECT_TRANSFER}
         </p>
       );
@@ -81,42 +72,36 @@ export const RejectTransferRequestAction = memo(
 
     if (!confirming) {
       return (
-        <button
-          type="button"
-          onClick={() => setConfirming(true)}
-          className={`${actionClass} ${neutralClass}`}
-        >
-          <span className={labelClass}>Reject request</span>
-        </button>
+        <Button onClick={() => setConfirming(true)} variant="quiet">
+          Reject request
+        </Button>
       );
     }
 
     return (
       <div className="flex items-center gap-2">
-        <button
-          type="button"
+        <Button
           onClick={() => void reject()}
           disabled={rejectRequest.isPending}
           title="A rejected request cannot be reopened"
-          className={`${actionClass} ${dangerClass}`}
+          variant="danger"
         >
           {rejectRequest.isPending && (
             <CircleNotch
-              size={12}
+              size={14}
               className="animate-spin"
               aria-hidden="true"
             />
           )}
-          <span className={labelClass}>Yes, reject for good</span>
-        </button>
-        <button
-          type="button"
+          Yes, reject for good
+        </Button>
+        <Button
           onClick={() => setConfirming(false)}
           disabled={rejectRequest.isPending}
-          className={`${actionClass} ${neutralClass}`}
+          variant="quiet"
         >
-          <span className={labelClass}>Cancel</span>
-        </button>
+          Cancel
+        </Button>
       </div>
     );
   },

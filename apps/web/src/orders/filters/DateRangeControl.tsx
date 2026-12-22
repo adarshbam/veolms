@@ -7,6 +7,7 @@ import {
   resolveDateRange,
   type DateRangeKey,
 } from "../ordersDateRange";
+import { Button } from "../../components/Button";
 import { FilterDropdown } from "../../components/FilterDropdown";
 import { RangeCalendar } from "./RangeCalendar";
 
@@ -96,18 +97,16 @@ export function DateRangeControl({
                 ? formatDayRange(draft.from, draft.to ?? draft.from)
                 : "Pick a start date"}
             </span>
-            <button
-              type="button"
+            <Button
               disabled={!draft.from}
               onClick={() => {
                 if (!draft.from) return;
                 onCustomRange(draft.from, draft.to ?? draft.from);
                 setOpen(false);
               }}
-              className="h-9 rounded-lg bg-(--accent) px-4 text-sm font-bold text-(--on-accent) hover:opacity-90 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent)"
             >
               Apply
-            </button>
+            </Button>
           </div>
         </div>
       </div>

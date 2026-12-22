@@ -99,7 +99,7 @@ export const NeedsRefundNotice = memo(function NeedsRefundNotice({
                   {lines.buyerName}
                 </p>
                 {lines.buyerEmail && (
-                  <p className="mt-0.5 truncate font-mono text-xs leading-tight text-(--muted)">
+                  <p className="mt-0.5 truncate text-xs leading-tight text-(--muted)">
                     {lines.buyerEmail}
                   </p>
                 )}
@@ -141,7 +141,7 @@ export const NeedsRefundNotice = memo(function NeedsRefundNotice({
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-(--muted)">{lines.amountLabel}</dt>
                   <dd className="text-right">
-                    <span className="font-mono text-sm font-bold text-(--text)">
+                    <span className="text-sm font-bold text-(--text) tabular-nums">
                       {lines.amount}
                     </span>
                     {lines.refundedNote && (

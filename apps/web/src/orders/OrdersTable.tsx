@@ -7,6 +7,7 @@ import { CaretRightIcon as CaretRight } from "@phosphor-icons/react/CaretRight";
 import { DotsThreeIcon as DotsThree } from "@phosphor-icons/react/DotsThree";
 import { DownloadSimpleIcon as DownloadSimple } from "@phosphor-icons/react/DownloadSimple";
 import { WarningCircleIcon as WarningCircle } from "@phosphor-icons/react/WarningCircle";
+import { Button, buttonClassName } from "../components/Button";
 import { ElevatedCard } from "../components/ElevatedCard";
 import { OctopusIllustration } from "../components/OctopusIllustration";
 import { getApplicationScrollElement } from "../shell/applicationScroll";
@@ -84,7 +85,7 @@ function ExpandMiddleOrdersBar({
           {formatNumber(remainingCount)}{" "}
           {remainingCount === 1 ? "order" : "more orders"} hidden
         </span>
-        <span className="font-mono text-[0.6875rem] text-(--muted) tabular-nums">
+        <span className="text-[0.6875rem] text-(--muted) tabular-nums">
           (rows {formatNumber(startIndex)}–{formatNumber(endIndex)})
         </span>
         {hasError && (
@@ -96,24 +97,23 @@ function ExpandMiddleOrdersBar({
 
       <div className="flex flex-wrap items-center gap-1.5">
         {increments.map((step) => (
-          <button
+          <Button
             key={step}
-            type="button"
+            variant="quiet"
             disabled={isLoading}
             onClick={() => onLoadMore(step)}
-            className="inline-flex h-8 cursor-pointer items-center rounded-full border border-(--border) bg-(--canvas) px-3 text-xs font-semibold text-(--text-secondary) tabular-nums transition-colors hover:border-(--accent) hover:text-(--text) focus-visible:outline-2 focus-visible:outline-(--accent) disabled:cursor-wait disabled:opacity-55"
+            className="tabular-nums"
           >
             +{step} more
-          </button>
+          </Button>
         ))}
-        <button
-          type="button"
+        <Button
+          variant="quiet"
           disabled={isLoading}
           onClick={() => onLoadMore("all")}
-          className="inline-flex h-8 cursor-pointer items-center rounded-full border border-[color-mix(in_srgb,var(--accent)_45%,transparent)] bg-[color-mix(in_srgb,var(--accent)_10%,transparent)] px-3.5 text-xs font-semibold text-(--accent-ink,var(--accent)) tabular-nums transition-colors hover:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)] focus-visible:outline-2 focus-visible:outline-(--accent) disabled:cursor-wait disabled:opacity-55"
         >
           {isLoading ? "Loading…" : "List all"}
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -253,14 +253,10 @@ export const OrdersTable = memo(function OrdersTable(props: OrdersTableProps) {
           </p>
         )}
         {loadError !== "forbidden" && (
-          <button
-            type="button"
-            onClick={onRetry}
-            className="mt-4 inline-flex h-10 items-center gap-2 rounded-xl bg-(--accent) px-4 text-sm font-semibold text-(--on-accent) hover:opacity-90"
-          >
+          <Button onClick={onRetry} className="mt-4">
             <ArrowCounterClockwise size={15} aria-hidden="true" />
             Try again
-          </button>
+          </Button>
         )}
       </ElevatedCard>
     );
@@ -285,14 +281,10 @@ export const OrdersTable = memo(function OrdersTable(props: OrdersTableProps) {
           <p className="m-0 mt-1 text-sm text-(--muted)">
             Try a longer date range or fewer filters.
           </p>
-          <button
-            type="button"
-            onClick={onResetFilters}
-            className="mt-4 inline-flex h-10 items-center gap-2 rounded-xl border border-(--border) px-4 text-sm font-semibold text-(--text) hover:bg-(--hover)"
-          >
+          <Button onClick={onResetFilters} className="mt-4">
             <ArrowCounterClockwise size={15} aria-hidden="true" />
             Reset filters
-          </button>
+          </Button>
         </div>
       </ElevatedCard>
     );
@@ -441,7 +433,8 @@ export const OrdersTable = memo(function OrdersTable(props: OrdersTableProps) {
           <a
             href={exportUrl}
             download
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-(--accent-ink,var(--accent)) hover:bg-(--hover) focus-visible:outline-2 focus-visible:outline-(--accent)"
+            data-control-radius-action
+            className={buttonClassName({ variant: "quiet" })}
           >
             <DownloadSimple size={15} weight="bold" aria-hidden="true" />
             Export CSV

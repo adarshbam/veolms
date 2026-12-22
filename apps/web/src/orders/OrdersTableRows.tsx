@@ -142,7 +142,7 @@ export function OrderTableRow({
               {learnerName(order)}
             </p>
             {student.email && (
-              <p className="m-0 truncate font-mono text-xs text-(--muted)">
+              <p className="m-0 truncate text-xs text-(--muted)">
                 {student.email}
               </p>
             )}
@@ -182,7 +182,7 @@ export function OrderTableRow({
       )}
       <td className="px-3 py-2.5 whitespace-nowrap">
         <p className="m-0 text-sm font-semibold text-(--text)">{when.day}</p>
-        <p className="m-0 font-mono text-xs text-(--muted)">{when.time}</p>
+        <p className="m-0 text-xs text-(--muted)">{when.time}</p>
       </td>
       <td className="px-3 py-2.5">
         <StatusPill status={order.status} />
