@@ -12,6 +12,7 @@ import {
 import type { AnyTool, ToolRunnerDeps } from "./registry.ts";
 import { claimCall, finishCall } from "./tool-calls.repository.ts";
 import { codesFor } from "./learner-codes.repository.ts";
+import { createPendingActionService } from "../confirm/pending-actions.service.ts";
 import {
   findLessonQuizId,
   listLessonFlags,
@@ -65,6 +66,7 @@ export function createToolRunnerDeps(
     finishCall: (id, outcome, touched) =>
       finishCall(database, id, outcome, touched),
     assertCanManage: services.assertCanManage,
+    createPending: createPendingActionService({ database }).create,
     codesFor: (staffId, learnerIds) => codesFor(database, staffId, learnerIds),
   };
 }

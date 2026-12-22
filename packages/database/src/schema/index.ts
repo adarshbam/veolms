@@ -276,6 +276,7 @@ import type {
   LessonConfusionSummaryTable,
   VeoAiToolCallTable,
   LearnerCodeTable,
+  PendingActionTable,
 } from "./veo-ai.schema.ts";
 import type {
   QuestionGenerationItemTable,
@@ -509,6 +510,7 @@ export interface Database {
   // VeoAI: every tool call, for the audit and the per-teacher limit
   veo_ai_tool_calls: VeoAiToolCallTable;
   learner_codes: LearnerCodeTable;
+  pending_actions: PendingActionTable;
   // AI runs that write draft questions for a whole course
   question_generation_jobs: QuestionGenerationJobTable;
   question_generation_items: QuestionGenerationItemTable;

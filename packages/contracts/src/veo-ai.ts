@@ -190,3 +190,42 @@ export const saveQuizDraftOutputSchema = z.object({
 
 export type SaveQuizDraftInput = z.infer<typeof saveQuizDraftInputSchema>;
 export type CheckQuizInput = z.infer<typeof checkQuizInputSchema>;
+
+/**
+ * What a confirm job hands the runner: the request a person confirms in
+ * ProCodrr (chat-first design 5.2). Both texts are written by the server
+ * from the input and the database, never by the AI.
+ */
+export const pendingActionDraftSchema = z.object({
+  courseId: uuid.nullable(),
+  /** The input the action runs with after the click. */
+  input: z.record(z.string(), z.unknown()),
+  /** The version stamp of the thing it touches; null for a new thing. */
+  stamp: z.string().nullable(),
+  /** The chat's copy: learner codes, never names. */
+  summary: z.string().min(1).max(500),
+  /** The page's copy, shown only inside ProCodrr. */
+  pageSummary: z.string().min(1).max(4000),
+  /** Confirm asks again for proof of the person (money, access, ...). */
+  proof: z.boolean(),
+});
+export type PendingActionDraft = z.infer<typeof pendingActionDraftSchema>;
+
+/** What the chat gets back from a confirm action. */
+export const pendingActionAnswerSchema = z.object({
+  status: z.literal("waiting_for_confirm"),
+  confirmId: uuid,
+  summary: z.string(),
+  expiresAt: z.string(),
+  next: z.string(),
+});
+export type PendingActionAnswer = z.infer<typeof pendingActionAnswerSchema>;
+
+export const pendingActionStateSchema = z.enum([
+  "waiting",
+  "done",
+  "cancelled",
+  "expired",
+  "failed",
+]);
+export type PendingActionState = z.infer<typeof pendingActionStateSchema>;

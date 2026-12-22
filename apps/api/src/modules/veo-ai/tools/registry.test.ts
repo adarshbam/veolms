@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { pendingActionDraftSchema } from "@veolms/contracts";
 import { z } from "zod";
 import { AppError } from "../../../lib/errors.ts";
 import {
@@ -27,6 +28,7 @@ function setup(
 ) {
   const rows: Row[] = [];
   const checked: string[] = [];
+  const pending: unknown[] = [];
   let ran = 0;
   const outline = defineTool({
     name: "get_course_outline",
@@ -65,6 +67,16 @@ function setup(
       rows[Number(id)]!.outcome = outcome;
       rows[Number(id)]!.touched = touched;
     },
+    createPending: async (_actor, request) => {
+      pending.push(request);
+      return {
+        status: "waiting_for_confirm" as const,
+        confirmId: "66666666-6666-4666-8666-666666666666",
+        summary: request.summary,
+        expiresAt: "2026-12-23T10:00:00.000Z",
+        next: "Ask the person to confirm.",
+      };
+    },
     codesFor: async (staffId, ids) =>
       new Map(
         ids.map((id) => [id, `L-${staffId.slice(0, 1)}${id.slice(0, 5)}`]),
@@ -75,7 +87,7 @@ function setup(
         throw new AppError(403, "FORBIDDEN", "Unauthorized course access.");
     },
   };
-  return { deps, rows, checked, ran: () => ran };
+  return { deps, rows, checked, pending, ran: () => ran };
 }
 
 await test("a call that passes runs the tool and writes one ok row", async () => {
@@ -416,4 +428,66 @@ await test("course and learner text goes to an AI app wrapped as data; the app g
     ),
     { title: "Node" },
   );
+});
+
+function confirmJob() {
+  return defineTool({
+    name: "save_quiz_draft",
+    kind: "confirm",
+    door: "courses_change",
+    action: "publish_course",
+    ownership: { by: "registry" },
+    input: z.strictObject({ courseId: z.uuid() }),
+    output: pendingActionDraftSchema,
+    permission: "course.publish",
+    courseOf: (input) => input.courseId,
+    run: async (_services, _actor, input) => {
+      return {
+        courseId: input.courseId,
+        input: { courseId: input.courseId },
+        stamp: "2026-12-22T09:00:00.000Z",
+        summary: "Publish 'Node'.",
+        pageSummary: "Publish 'Node'. 3 learners get a notification.",
+        proof: false,
+      };
+    },
+  });
+}
+
+await test("a confirm job only makes a waiting request", async () => {
+  const { deps, rows, pending } = setup();
+  deps.tools = [confirmJob()];
+  const answer = (await runTool(
+    deps,
+    actor,
+    "save_quiz_draft",
+    { courseId: COURSE },
+    "mcp",
+  )) as { status: string; confirmId: string };
+  assert.equal(answer.status, "waiting_for_confirm");
+  assert.deepEqual(pending, [
+    {
+      door: "courses_change",
+      action: "publish_course",
+      courseId: COURSE,
+      input: { courseId: COURSE },
+      stamp: "2026-12-22T09:00:00.000Z",
+      summary: "Publish 'Node'.",
+      pageSummary: "Publish 'Node'. 3 learners get a notification.",
+      proof: false,
+    },
+  ]);
+  assert.equal(rows[0]!.kind, "confirm");
+  assert.deepEqual(rows[0]!.touched, [COURSE, answer.confirmId]);
+});
+
+await test("a confirm the person may not make leaves no waiting request", async () => {
+  const { deps, rows, pending } = setup({ allowed: false });
+  deps.tools = [confirmJob()];
+  await assert.rejects(
+    runTool(deps, actor, "save_quiz_draft", { courseId: COURSE }, "mcp"),
+    (error: AppError) => error.statusCode === 403,
+  );
+  assert.deepEqual(pending, []);
+  assert.equal(rows[0]!.outcome, "refused");
 });

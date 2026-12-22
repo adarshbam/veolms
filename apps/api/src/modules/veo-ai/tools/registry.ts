@@ -1,5 +1,8 @@
 import {
+  pendingActionDraftSchema,
   VEO_AI_DATA_NOTE,
+  type PendingActionAnswer,
+  type PendingActionDraft,
   type AiCallVia,
   type Permission,
   type VeoAiDoor,
@@ -136,6 +139,11 @@ export interface ToolRunnerDeps<Services> {
     touched: string[],
   ) => Promise<void>;
   logger?: Pick<FastifyBaseLogger, "error">;
+  /** Saves a confirm job's request as waiting; nothing else happens. */
+  createPending: (
+    actor: ToolActor,
+    request: PendingActionDraft & { door: VeoAiDoor; action: string },
+  ) => Promise<PendingActionAnswer>;
   /** This staff person's codes for these learners, made on first meeting. */
   codesFor: (
     staffId: string,
@@ -247,6 +255,16 @@ export async function runTool<Services>(
       await tool.run(deps.services, actor, parsed.data, { via }),
     );
     touched.push(...(tool.touches?.(parsed.data, output) ?? []));
+    // A confirm job only describes the action; the runner saves it as waiting.
+    if (tool.kind === "confirm") {
+      const answer = await deps.createPending(actor, {
+        door: tool.door,
+        action: tool.action ?? tool.name,
+        ...pendingActionDraftSchema.parse(output),
+      });
+      touched.push(answer.confirmId);
+      output = answer;
+    }
     output = await toLearnerCodes(output, (ids) =>
       deps.codesFor(actor.id, ids),
     );

@@ -53,3 +53,30 @@ export interface LearnerCodeTable {
   code: string;
   created_at: Generated<Date>;
 }
+
+/**
+ * One request a connected AI app made for a person to confirm inside
+ * ProCodrr: publish, delete, money, access. Nothing runs until the click.
+ */
+export interface PendingActionTable {
+  id: Generated<string>;
+  user_id: string;
+  connection_id: string | null;
+  door: string;
+  action: string;
+  course_id: string | null;
+  /** The input the action runs with after the click. */
+  input: unknown;
+  /** The version stamp of the thing it touches when asked; null for a new thing. */
+  stamp: string | null;
+  /** The chat's copy (learner codes) and the page's copy (real names). */
+  chat_summary: string;
+  page_summary: string;
+  proof_asked: Generated<boolean>;
+  state: Generated<"waiting" | "done" | "cancelled" | "expired" | "failed">;
+  result: unknown;
+  created_at: Generated<Date>;
+  expires_at: Date;
+  seen_at: Date | null;
+  decided_at: Date | null;
+}
