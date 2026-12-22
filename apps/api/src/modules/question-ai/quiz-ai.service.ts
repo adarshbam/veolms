@@ -14,7 +14,7 @@ import type { AiService } from "../ai/index.ts";
 import { assertCanManageCourse } from "../quizzes/shared/quiz.types.ts";
 import {
   buildLectureContext,
-  checkQuizDraft,
+  checkQuiz,
   listLiveQuizQuestions,
   withConfusion,
   type ConfusionService,
@@ -183,9 +183,10 @@ export function createQuizAiService(options: QuizAiServiceOptions) {
           ...best.questions.map((question) => question.prompt),
         ],
       });
-      // The gate's floor: a question the lecture already has is not kept,
-      // and the AI is asked for another in its place.
-      const gate = checkQuizDraft(converted.questions, { livePrompts });
+      // The gate's floor (the same check_quiz a teacher's own assistant
+      // uses): a question the lecture already has is not kept, and the AI
+      // is asked for another in its place.
+      const gate = checkQuiz(converted.questions, livePrompts);
       const repeated = new Set(gate.errors.map((issue) => issue.index));
       const accepted = converted.questions.filter(
         (_, index) => !repeated.has(index),
@@ -228,7 +229,7 @@ export function createQuizAiService(options: QuizAiServiceOptions) {
       );
     return {
       ...best,
-      warnings: checkQuizDraft(best.questions, { livePrompts }).warnings.map(
+      warnings: checkQuiz(best.questions, livePrompts).warnings.map(
         (issue) => issue.message,
       ),
     };

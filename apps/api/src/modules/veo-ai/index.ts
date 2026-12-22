@@ -20,3 +20,4 @@ export {
 export type { ConfusionConcept } from "./confusion/signals.ts";
 export type { GateIssue, GateResult } from "./gates/gate.ts";
 export { checkQuizDraft, samePrompt } from "./gates/quiz-gate.ts";
+export { checkQuiz } from "./tools/quiz.tools.ts";
