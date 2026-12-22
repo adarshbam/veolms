@@ -5,6 +5,8 @@ import { AppError } from "../../../lib/errors.ts";
 import {
   defineTool,
   runTool,
+  CHANGE_CALLS_PER_MINUTE,
+  TOOL_CALLS_PER_DAY,
   TOOL_CALLS_PER_MINUTE,
   type ToolCallRow,
   type ToolRunnerDeps,
@@ -13,8 +15,17 @@ import {
 const actor = { id: "11111111-1111-4111-8111-111111111111", roles: [] };
 const COURSE = "22222222-2222-4222-8222-222222222222";
 
-function setup(over: { allowed?: boolean; recent?: number } = {}) {
-  const rows: ToolCallRow[] = [];
+type Row = ToolCallRow & { touched?: string[] };
+
+function setup(
+  over: {
+    allowed?: boolean;
+    recent?: number;
+    day?: number;
+    changes?: number;
+  } = {},
+) {
+  const rows: Row[] = [];
   const checked: string[] = [];
   let ran = 0;
   const outline = defineTool({
@@ -37,12 +48,22 @@ function setup(over: { allowed?: boolean; recent?: number } = {}) {
     now: () => new Date("2026-12-22T10:00:00Z"),
     // The real claim counts and inserts under one lock; here nothing awaits between.
     claimCall: async (row) => {
-      const before = (over.recent ?? 0) + rows.length;
+      const counted = rows.filter((item) => item.outcome !== "limited");
+      const minute = (over.recent ?? 0) + counted.length;
+      const changes =
+        (over.changes ?? 0) +
+        counted.filter((item) => item.kind !== "read").length;
       rows.push({ ...row });
-      return { id: String(rows.length - 1), before };
+      return {
+        id: String(rows.length - 1),
+        minute,
+        day: (over.day ?? 0) + minute,
+        changes,
+      };
     },
-    finishCall: async (id, outcome) => {
+    finishCall: async (id, outcome, touched) => {
       rows[Number(id)]!.outcome = outcome;
+      rows[Number(id)]!.touched = touched;
     },
     assertCanManage: async (_actor, courseId, permission) => {
       checked.push(`${courseId}:${permission}`);
@@ -68,10 +89,14 @@ await test("a call that passes runs the tool and writes one ok row", async () =>
     {
       user_id: actor.id,
       tool: "get_course_outline",
+      door: "get_course_outline",
+      action: null,
       kind: "read",
       course_id: COURSE,
+      connection_id: null,
       via: "app",
       outcome: "ok",
+      touched: [COURSE],
     },
   ]);
 });
@@ -129,7 +154,7 @@ await test("the 31st call in a minute is refused with VEO_AI_TOOL_LIMIT (429)", 
       /minute/u.test(error.message),
   );
   assert.equal(over.ran(), 0);
-  assert.equal(over.rows[0]!.outcome, "refused");
+  assert.equal(over.rows[0]!.outcome, "limited");
 });
 
 await test("an unknown tool is a 404", async () => {
@@ -237,4 +262,79 @@ await test("a failed audit write never replaces the tool's own result or error",
     ),
     (error: AppError) => error.statusCode === 403,
   );
+});
+
+await test("the 2,001st call in 24 hours is limited and says when to try again", async () => {
+  assert.equal(TOOL_CALLS_PER_DAY, 2000);
+  const { deps, rows, ran } = setup({ day: TOOL_CALLS_PER_DAY });
+  await assert.rejects(
+    runTool(deps, actor, "get_course_outline", { courseId: COURSE }, "app"),
+    (error: AppError) =>
+      error.statusCode === 429 &&
+      error.code === "VEO_AI_TOOL_LIMIT" &&
+      /24 hours/u.test(error.message),
+  );
+  assert.equal(ran(), 0);
+  assert.equal(rows[0]!.outcome, "limited");
+});
+
+await test("the 11th change in a minute is limited while a read still runs", async () => {
+  assert.equal(CHANGE_CALLS_PER_MINUTE, 10);
+  const { deps, rows } = setup({ changes: CHANGE_CALLS_PER_MINUTE });
+  const read = deps.tools[0]!;
+  deps.tools = [
+    read,
+    {
+      ...read,
+      name: "save_quiz_draft",
+      kind: "change",
+      door: "save_draft",
+      action: "quiz",
+    },
+  ];
+  await assert.rejects(
+    runTool(deps, actor, "save_quiz_draft", { courseId: COURSE }, "app"),
+    (error: AppError) =>
+      error.statusCode === 429 && /changes/u.test(error.message),
+  );
+  await runTool(deps, actor, "get_course_outline", { courseId: COURSE }, "app");
+  assert.deepEqual(
+    rows.map((row) => row.outcome),
+    ["limited", "ok"],
+  );
+});
+
+await test("limited calls do not count against the next ones", async () => {
+  const { deps, rows } = setup({ recent: TOOL_CALLS_PER_MINUTE - 1 });
+  await runTool(deps, actor, "get_course_outline", { courseId: COURSE }, "app");
+  for (let index = 0; index < 3; index += 1)
+    await assert.rejects(
+      runTool(deps, actor, "get_course_outline", { courseId: COURSE }, "app"),
+    );
+  assert.deepEqual(
+    rows.map((row) => row.outcome),
+    ["ok", "limited", "limited", "limited"],
+  );
+});
+
+await test("the audit row keeps the ids a call touched, and the connection", async () => {
+  const { deps, rows } = setup();
+  const read = deps.tools[0]!;
+  deps.tools = [
+    {
+      ...read,
+      run: async () => ({ title: "Node", quizId: "q-1" }),
+      output: z.object({ title: z.string(), quizId: z.string() }),
+      touches: (_input: unknown, output: { quizId: string }) => [output.quizId],
+    },
+  ];
+  await runTool(
+    deps,
+    { ...actor, connectionId: "c-1" },
+    "get_course_outline",
+    { courseId: COURSE },
+    "mcp",
+  );
+  assert.deepEqual(rows[0]!.touched, [COURSE, "q-1"]);
+  assert.equal(rows[0]!.connection_id, "c-1");
 });

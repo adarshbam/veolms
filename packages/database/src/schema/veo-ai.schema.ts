@@ -30,9 +30,18 @@ export interface VeoAiToolCallTable {
   id: Generated<string>;
   user_id: string;
   tool: string;
-  kind: "read" | "change";
+  /** The plain tool or door it is reached through, and its action there. */
+  door: string;
+  action: string | null;
+  kind: "read" | "change" | "confirm";
   course_id: string | null;
+  /** The AI app connection; null from the app. */
+  connection_id: string | null;
   via: "app" | "mcp";
-  outcome: "ok" | "refused" | "failed";
+  outcome: "ok" | "refused" | "failed" | "limited";
+  /** The course and other ids the call reached. */
+  touched_ids: Generated<string[]>;
   created_at: Generated<Date>;
+  /** Set once when the call ends; the row is frozen from then on. */
+  finished_at: Date | null;
 }

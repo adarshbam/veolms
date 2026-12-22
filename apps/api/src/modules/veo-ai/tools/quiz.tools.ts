@@ -128,6 +128,7 @@ export const saveQuizDraft = defineTool({
   door: "save_draft",
   action: "quiz",
   ownership: { by: "registry" },
+  touches: (_input, output) => (output.quizId ? [output.quizId] : []),
   input: saveQuizDraftInputSchema,
   output: saveQuizDraftOutputSchema,
   permission: "quiz.create",

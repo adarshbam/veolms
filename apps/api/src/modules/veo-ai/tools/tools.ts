@@ -60,8 +60,9 @@ export function createToolRunnerDeps(
   return {
     tools: VEO_AI_TOOLS,
     services,
-    claimCall: (row, since) => claimCall(database, row, since),
-    finishCall: (id, outcome) => finishCall(database, id, outcome),
+    claimCall: (row, now) => claimCall(database, row, now),
+    finishCall: (id, outcome, touched) =>
+      finishCall(database, id, outcome, touched),
     assertCanManage: services.assertCanManage,
   };
 }

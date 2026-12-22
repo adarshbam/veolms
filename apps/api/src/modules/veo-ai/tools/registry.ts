@@ -12,11 +12,16 @@ import { AppError } from "../../../lib/errors.ts";
 
 /** Calls one person may make in a minute, all tools together. */
 export const TOOL_CALLS_PER_MINUTE = 30;
-const MINUTE_MS = 60_000;
+/** Calls one person may make in 24 hours (chat-first design 6.4). */
+export const TOOL_CALLS_PER_DAY = 2000;
+/** Change and confirm calls one person may make in a minute. */
+export const CHANGE_CALLS_PER_MINUTE = 10;
 
 export interface ToolActor {
   id: string;
   roles: readonly string[];
+  /** The AI app connection the call came through; none from the app. */
+  connectionId?: string | null;
 }
 
 /**
@@ -48,6 +53,8 @@ export interface ToolDefinition<In, Out, Services> {
   permission: Permission;
   /** The course the call reaches; null when it reaches none. */
   courseOf: (input: In) => string | null;
+  /** Ids besides the course that the call touched, for the audit row. */
+  touches?: (input: In, output: Out) => string[];
   run: (
     services: Services,
     actor: ToolActor,
@@ -85,10 +92,24 @@ export function jobsOf<T extends { door: VeoAiDoor }>(
 export interface ToolCallRow {
   user_id: string;
   tool: VeoAiToolName;
+  door: VeoAiDoor;
+  action: string | null;
   kind: VeoAiToolKind;
   course_id: string | null;
+  connection_id: string | null;
   via: AiCallVia;
   outcome: VeoAiToolOutcome;
+}
+
+/** The person's earlier calls that count against the limits, limited ones left out. */
+export interface ToolCallCounts {
+  id: string;
+  /** All calls in the last minute. */
+  minute: number;
+  /** All calls in the last 24 hours. */
+  day: number;
+  /** Change and confirm calls in the last minute. */
+  changes: number;
 }
 
 export interface ToolRunnerDeps<Services> {
@@ -96,16 +117,17 @@ export interface ToolRunnerDeps<Services> {
   services: Services;
   now?: () => Date;
   /**
-   * Writes the call's audit row now, before the tool runs, and says how many
-   * calls the person made since `since` before this one. Count and insert are
-   * one step (under a lock), so calls sent at once cannot all see room left.
+   * Writes the call's audit row now, before the tool runs, and counts the
+   * person's calls before this one (see ToolCallCounts). Count and insert
+   * are one step (under a lock), so calls sent at once cannot all see room.
    */
-  claimCall: (
-    row: ToolCallRow,
-    since: Date,
-  ) => Promise<{ id: string; before: number }>;
-  /** Sets how the claimed call ended. */
-  finishCall: (id: string, outcome: VeoAiToolOutcome) => Promise<void>;
+  claimCall: (row: ToolCallRow, now: Date) => Promise<ToolCallCounts>;
+  /** Sets how the claimed call ended and what it touched; once only. */
+  finishCall: (
+    id: string,
+    outcome: VeoAiToolOutcome,
+    touched: string[],
+  ) => Promise<void>;
   logger?: Pick<FastifyBaseLogger, "error">;
   /** 404 when the course does not exist, 403 when the actor may not manage it. */
   assertCanManage: (
@@ -113,6 +135,26 @@ export interface ToolRunnerDeps<Services> {
     courseId: string,
     permission: Permission,
   ) => Promise<void>;
+}
+
+const tooMany = (message: string) =>
+  new AppError(429, "VEO_AI_TOOL_LIMIT", message);
+
+/** Which limit, if any, the call is over. */
+function limitError(counts: ToolCallCounts, kind: VeoAiToolKind) {
+  if (counts.day >= TOOL_CALLS_PER_DAY)
+    return tooMany(
+      `Too many VeoAI tool calls: at most ${TOOL_CALLS_PER_DAY.toLocaleString("en")} in 24 hours. Try again in a few hours, as older calls drop out of the 24 hours.`,
+    );
+  if (counts.minute >= TOOL_CALLS_PER_MINUTE)
+    return tooMany(
+      `Too many VeoAI tool calls: at most ${TOOL_CALLS_PER_MINUTE} a minute. Wait a minute and try again.`,
+    );
+  if (kind !== "read" && counts.changes >= CHANGE_CALLS_PER_MINUTE)
+    return tooMany(
+      `Too many VeoAI changes: at most ${CHANGE_CALLS_PER_MINUTE} a minute. Wait a minute and try again.`,
+    );
+  return null;
 }
 
 /** A person's mistake (bad input, no right, too many calls) or ours. */
@@ -147,16 +189,20 @@ export async function runTool<Services>(
     {
       user_id: actor.id,
       tool: tool.name,
+      door: tool.door,
+      action: tool.action ?? null,
       kind: tool.kind,
       course_id: courseId,
+      connection_id: actor.connectionId ?? null,
       via,
       outcome: "failed",
     },
-    new Date(now.getTime() - MINUTE_MS),
+    now,
   );
+  const touched: string[] = courseId === null ? [] : [courseId];
   // The audit write never replaces the tool's own result or error.
   const finish = (outcome: VeoAiToolOutcome) =>
-    deps.finishCall(claim.id, outcome).catch((error: unknown) => {
+    deps.finishCall(claim.id, outcome, touched).catch((error: unknown) => {
       deps.logger?.error(
         { err: error, tool: tool.name },
         "VeoAI tool audit write failed",
@@ -164,6 +210,7 @@ export async function runTool<Services>(
     });
 
   let output: unknown;
+  const limited = limitError(claim, tool.kind);
   try {
     if (!parsed.success)
       throw new AppError(
@@ -175,12 +222,10 @@ export async function runTool<Services>(
           message: issue.message,
         })),
       );
-    if (claim.before >= TOOL_CALLS_PER_MINUTE)
-      throw new AppError(
-        429,
-        "VEO_AI_TOOL_LIMIT",
-        `Too many VeoAI tool calls: at most ${TOOL_CALLS_PER_MINUTE} a minute. Wait a minute and try again.`,
-      );
+    if (limited) {
+      await finish("limited");
+      throw limited;
+    }
 
     if (courseId !== null)
       await deps.assertCanManage(actor, courseId, tool.permission);
@@ -188,8 +233,9 @@ export async function runTool<Services>(
     output = tool.output.parse(
       await tool.run(deps.services, actor, parsed.data, { via }),
     );
+    touched.push(...(tool.touches?.(parsed.data, output) ?? []));
   } catch (error) {
-    await finish(outcomeOf(error));
+    if (error !== limited) await finish(outcomeOf(error));
     throw error;
   }
   await finish("ok");

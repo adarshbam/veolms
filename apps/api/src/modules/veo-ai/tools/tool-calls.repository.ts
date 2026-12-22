@@ -1,45 +1,66 @@
 import type { Database, DatabaseExecutor } from "@veolms/database";
 import { sql, type Kysely } from "kysely";
 import type { VeoAiToolOutcome } from "@veolms/contracts";
-import type { ToolCallRow } from "./registry.ts";
+import type { ToolCallCounts, ToolCallRow } from "./registry.ts";
+
+const MINUTE_MS = 60_000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
 
 /**
- * Writes a call's audit row and counts the person's calls since `since`
- * before it, under a per-person lock: calls sent at once queue here, so
- * each sees the ones before it and none slips past the limit.
+ * Writes a call's audit row and counts the person's earlier calls (limited
+ * ones left out: a retrying app must not keep its own block alive), under a
+ * per-person lock: calls sent at once queue here, so each sees the ones
+ * before it and none slips past a limit.
  */
 export async function claimCall(
   database: Kysely<Database>,
   row: ToolCallRow,
-  since: Date,
-): Promise<{ id: string; before: number }> {
+  now: Date,
+): Promise<ToolCallCounts> {
+  const minuteAgo = new Date(now.getTime() - MINUTE_MS);
   return await database.transaction().execute(async (trx) => {
     await sql`select pg_advisory_xact_lock(hashtext(${`veolms:veo-ai-tool-calls:${row.user_id}`}))`.execute(
       trx,
     );
     const counted = await trx
       .selectFrom("veo_ai_tool_calls")
-      .select((eb) => eb.fn.countAll<string>().as("count"))
+      .select([
+        sql<string>`count(*)`.as("day"),
+        sql<string>`count(*) filter (where created_at > ${minuteAgo})`.as(
+          "minute",
+        ),
+        sql<string>`count(*) filter (where created_at > ${minuteAgo} and kind <> 'read')`.as(
+          "changes",
+        ),
+      ])
       .where("user_id", "=", row.user_id)
-      .where("created_at", ">", since)
-      .executeTakeFirst();
+      .where("created_at", ">", new Date(now.getTime() - DAY_MS))
+      .where("outcome", "<>", "limited")
+      .executeTakeFirstOrThrow();
     const inserted = await trx
       .insertInto("veo_ai_tool_calls")
       .values(row)
       .returning("id")
       .executeTakeFirstOrThrow();
-    return { id: inserted.id, before: Number(counted?.count ?? 0) };
+    return {
+      id: inserted.id,
+      minute: Number(counted.minute),
+      day: Number(counted.day),
+      changes: Number(counted.changes),
+    };
   });
 }
 
+/** Ends a claimed call: the row is frozen after this (append-only trigger). */
 export async function finishCall(
   database: DatabaseExecutor,
   id: string,
   outcome: VeoAiToolOutcome,
+  touched: string[],
 ): Promise<void> {
   await database
     .updateTable("veo_ai_tool_calls")
-    .set({ outcome })
+    .set({ outcome, touched_ids: touched, finished_at: new Date() })
     .where("id", "=", id)
     .execute();
 }

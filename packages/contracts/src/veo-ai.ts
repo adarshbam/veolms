@@ -62,12 +62,20 @@ export const VEO_AI_DOOR_KIND = Object.fromEntries(
   ]),
 ) as Record<VeoAiDoor, "read" | "change">;
 
-/** A read changes nothing; a change saves a draft. */
-export const veoAiToolKindSchema = z.enum(["read", "change"]);
+/**
+ * A read changes nothing; a change saves a draft or an ordinary change; a
+ * confirm only makes a waiting request a person confirms in ProCodrr.
+ */
+export const veoAiToolKindSchema = z.enum(["read", "change", "confirm"]);
 export type VeoAiToolKind = z.infer<typeof veoAiToolKindSchema>;
 
 /** How a call ended, as the audit row keeps it. */
-export const veoAiToolOutcomeSchema = z.enum(["ok", "refused", "failed"]);
+export const veoAiToolOutcomeSchema = z.enum([
+  "ok",
+  "refused",
+  "failed",
+  "limited",
+]);
 export type VeoAiToolOutcome = z.infer<typeof veoAiToolOutcomeSchema>;
 
 const courseInput = z.strictObject({ courseId: uuid });
