@@ -272,7 +272,10 @@ import type {
   AiSettingsTable,
   AiUsageTable,
 } from "./ai.schema.ts";
-import type { LessonConfusionSummaryTable } from "./veo-ai.schema.ts";
+import type {
+  LessonConfusionSummaryTable,
+  VeoAiToolCallTable,
+} from "./veo-ai.schema.ts";
 import type {
   QuestionGenerationItemTable,
   QuestionGenerationJobTable,
@@ -502,6 +505,8 @@ export interface Database {
   ai_custom_models: AiCustomModelTable;
   // VeoAI: what confuses each lecture's learners
   lesson_confusion_summaries: LessonConfusionSummaryTable;
+  // VeoAI: every tool call, for the audit and the per-teacher limit
+  veo_ai_tool_calls: VeoAiToolCallTable;
   // AI runs that write draft questions for a whole course
   question_generation_jobs: QuestionGenerationJobTable;
   question_generation_items: QuestionGenerationItemTable;

@@ -20,3 +20,19 @@ export interface LessonConfusionSummaryTable {
   built_by: string | null;
   built_at: Generated<Date>;
 }
+
+/**
+ * One row per VeoAI tool call: who, which tool, which course, from where and
+ * how it ended. Also the count behind the per-teacher limit. Holds no input
+ * or output text.
+ */
+export interface VeoAiToolCallTable {
+  id: Generated<string>;
+  user_id: string;
+  tool: string;
+  kind: "read" | "change";
+  course_id: string | null;
+  via: "app" | "mcp";
+  outcome: "ok" | "refused" | "failed";
+  created_at: Generated<Date>;
+}
