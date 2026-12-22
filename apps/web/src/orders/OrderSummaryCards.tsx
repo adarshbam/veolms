@@ -135,7 +135,7 @@ export const OrderSummaryCards = memo(function OrderSummaryCards({
           <ElevatedCard
             as="article"
             key={tile.id}
-            className={`min-w-0 px-4 py-3.5 @2xl:px-3.5 @2xl:py-3 @5xl:px-5 @5xl:py-4 ${
+            className={`min-w-0 px-4 py-3.5 @2xl:px-3 @2xl:py-3 @5xl:px-5 @5xl:py-4 ${
               // An odd last tile on two columns spans the row.
               !freeOnly && index === tiles.length - 1
                 ? "col-span-2 @2xl:col-span-1"
@@ -153,9 +153,7 @@ export const OrderSummaryCards = memo(function OrderSummaryCards({
                 >
                   {tile.value}
                 </p>
-                <p className="m-0 mt-1 truncate text-xs text-(--muted)">
-                  {tile.note}
-                </p>
+                <p className="m-0 mt-1 text-xs text-(--muted)">{tile.note}</p>
               </>
             ) : (
               <div aria-hidden="true">
