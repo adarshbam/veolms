@@ -65,6 +65,10 @@ function setup(
       rows[Number(id)]!.outcome = outcome;
       rows[Number(id)]!.touched = touched;
     },
+    codesFor: async (staffId, ids) =>
+      new Map(
+        ids.map((id) => [id, `L-${staffId.slice(0, 1)}${id.slice(0, 5)}`]),
+      ),
     assertCanManage: async (_actor, courseId, permission) => {
       checked.push(`${courseId}:${permission}`);
       if (over.allowed === false)
@@ -337,4 +341,39 @@ await test("the audit row keeps the ids a call touched, and the connection", asy
   );
   assert.deepEqual(rows[0]!.touched, [COURSE, "q-1"]);
   assert.equal(rows[0]!.connection_id, "c-1");
+});
+
+await test("every answer and error passes the learner-code step", async () => {
+  const { deps } = setup();
+  const read = deps.tools[0]!;
+  deps.tools = [
+    {
+      ...read,
+      output: z.object({ learnerId: z.string(), email: z.string() }),
+      run: async () => ({ learnerId: "ABCDEF", email: "riya@example.com" }),
+    },
+  ];
+  assert.deepEqual(
+    await runTool(
+      deps,
+      actor,
+      "get_course_outline",
+      { courseId: COURSE },
+      "mcp",
+    ),
+    { learnerCode: "L-1ABCDE" },
+  );
+  deps.tools = [
+    {
+      ...read,
+      run: async () => {
+        throw new AppError(409, "TAKEN", "riya@example.com is enrolled.");
+      },
+    },
+  ];
+  await assert.rejects(
+    runTool(deps, actor, "get_course_outline", { courseId: COURSE }, "mcp"),
+    (error: AppError) =>
+      error.statusCode === 409 && !error.message.includes("riya"),
+  );
 });

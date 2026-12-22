@@ -9,6 +9,7 @@ import type {
 import type { FastifyBaseLogger } from "fastify";
 import type { z } from "zod";
 import { AppError } from "../../../lib/errors.ts";
+import { safeError, toLearnerCodes } from "./learner-codes.ts";
 
 /** Calls one person may make in a minute, all tools together. */
 export const TOOL_CALLS_PER_MINUTE = 30;
@@ -129,6 +130,11 @@ export interface ToolRunnerDeps<Services> {
     touched: string[],
   ) => Promise<void>;
   logger?: Pick<FastifyBaseLogger, "error">;
+  /** This staff person's codes for these learners, made on first meeting. */
+  codesFor: (
+    staffId: string,
+    learnerIds: readonly string[],
+  ) => Promise<Map<string, string>>;
   /** 404 when the course does not exist, 403 when the actor may not manage it. */
   assertCanManage: (
     actor: ToolActor,
@@ -162,8 +168,9 @@ const outcomeOf = (error: unknown): VeoAiToolOutcome =>
   error instanceof AppError && error.statusCode < 500 ? "refused" : "failed";
 
 /**
- * Runs one tool: input checked, the per-person limit, the course permission,
- * the tool, its output checked. Every call that names a real tool leaves one
+ * Runs one tool: input checked, the per-person limits, the course
+ * permission, the tool, its output checked, then learner ids swapped for
+ * codes and personal fields dropped (errors too). Every call that names a real tool leaves one
  * audit row, refused and failed ones too.
  */
 export async function runTool<Services>(
@@ -234,9 +241,12 @@ export async function runTool<Services>(
       await tool.run(deps.services, actor, parsed.data, { via }),
     );
     touched.push(...(tool.touches?.(parsed.data, output) ?? []));
+    output = await toLearnerCodes(output, (ids) =>
+      deps.codesFor(actor.id, ids),
+    );
   } catch (error) {
     if (error !== limited) await finish(outcomeOf(error));
-    throw error;
+    throw safeError(error);
   }
   await finish("ok");
   return output;

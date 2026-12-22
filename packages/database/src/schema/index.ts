@@ -275,6 +275,7 @@ import type {
 import type {
   LessonConfusionSummaryTable,
   VeoAiToolCallTable,
+  LearnerCodeTable,
 } from "./veo-ai.schema.ts";
 import type {
   QuestionGenerationItemTable,
@@ -507,6 +508,7 @@ export interface Database {
   lesson_confusion_summaries: LessonConfusionSummaryTable;
   // VeoAI: every tool call, for the audit and the per-teacher limit
   veo_ai_tool_calls: VeoAiToolCallTable;
+  learner_codes: LearnerCodeTable;
   // AI runs that write draft questions for a whole course
   question_generation_jobs: QuestionGenerationJobTable;
   question_generation_items: QuestionGenerationItemTable;

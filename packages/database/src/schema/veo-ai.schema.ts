@@ -45,3 +45,11 @@ export interface VeoAiToolCallTable {
   /** Set once when the call ends; the row is frozen from then on. */
   finished_at: Date | null;
 }
+
+/** One staff person's stand-in code for one learner (`L-K7QF2M`). */
+export interface LearnerCodeTable {
+  staff_id: string;
+  learner_id: string;
+  code: string;
+  created_at: Generated<Date>;
+}
