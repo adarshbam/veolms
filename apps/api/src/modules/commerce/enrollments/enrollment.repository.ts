@@ -201,7 +201,6 @@ function toCourseIdList(courseId: string | string[] | undefined): string[] {
   return Array.isArray(courseId) ? courseId : [courseId];
 }
 
-/** One learner's enrollment in one course, whatever its status. */
 /**
  * The learner's enrollments whose access period ran out. Refunded, revoked
  * and suspended ones are not among them, nor is a linked course that closed
@@ -232,6 +231,7 @@ export async function listEndedCoursesForUser(
     .execute();
 }
 
+/** One learner's enrollment in one course, whatever its status. */
 export async function findEnrollment(
   database: Executor,
   userId: string,
