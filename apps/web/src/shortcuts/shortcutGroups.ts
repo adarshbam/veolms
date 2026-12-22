@@ -90,9 +90,13 @@ const live: ShortcutGroup = {
   ],
 };
 
-const everywhere = (menuNeedsAlt: boolean): ShortcutGroup => ({
+const everywhere = (
+  menuNeedsAlt: boolean,
+  onCodingPage: boolean,
+): ShortcutGroup => ({
   id: "everywhere",
-  title: "On every page",
+  // The coding page fills the screen and keeps some of these to itself.
+  title: onCodingPage ? "On other pages" : "On every page",
   items: [
     ["Search", "Mod+K"],
     // A lesson video and a quiz take the bare number keys.
@@ -131,7 +135,7 @@ export function shortcutColumns(
   place: ShortcutPlace | null,
   menuNeedsAlt: boolean,
 ): readonly [readonly ShortcutGroup[], readonly ShortcutGroup[]] {
-  const every = everywhere(menuNeedsAlt);
+  const every = everywhere(menuNeedsAlt, place === "coding");
   switch (place) {
     case "chat":
       return [
