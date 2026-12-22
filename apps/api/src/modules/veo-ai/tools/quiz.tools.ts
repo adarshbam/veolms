@@ -63,6 +63,7 @@ export function checkQuiz(
 export const getHouseStandard = defineTool({
   name: "get_house_standard",
   kind: "read",
+  untrusted: false,
   door: "get_house_standard",
   ownership: { by: "none", why: "fixed house rules; no academy data" },
   input: getHouseStandardInputSchema,
@@ -104,6 +105,7 @@ async function checkForLesson(
 export const checkQuizTool = defineTool({
   name: "check_quiz",
   kind: "read",
+  untrusted: false,
   door: "check_draft",
   action: "quiz",
   ownership: { by: "registry" },
@@ -125,6 +127,7 @@ export const checkQuizTool = defineTool({
 export const saveQuizDraft = defineTool({
   name: "save_quiz_draft",
   kind: "change",
+  untrusted: false,
   door: "save_draft",
   action: "quiz",
   ownership: { by: "registry" },

@@ -83,6 +83,9 @@ await test("an error quoting an email or a phone leaves as a fixed text with the
   for (const message of [
     "riya@example.com is already enrolled.",
     "No account for +91 98765 43210.",
+    "No account for 98765-43210.",
+    "No account for (987) 654-3210.",
+    "No account for 9876543210.",
   ]) {
     const safe = safeError(
       new AppError(409, "ALREADY_ENROLLED", message),
@@ -90,7 +93,7 @@ await test("an error quoting an email or a phone leaves as a fixed text with the
     assert.ok(safe instanceof AppError);
     assert.equal(safe.statusCode, 409);
     assert.equal(safe.code, "ALREADY_ENROLLED");
-    assert.doesNotMatch(safe.message, /riya|98765/u);
+    assert.doesNotMatch(safe.message, /riya|98765|987|3210/u);
   }
   const inDetails = safeError(
     new AppError(400, "BAD", "Refused.", undefined, {
@@ -109,4 +112,16 @@ await test("an error with ids only keeps its message; other errors pass unchange
   assert.equal(safeError(plain), plain);
   const crash = new Error("database down");
   assert.equal(safeError(crash), crash);
+});
+
+await test("ids and dates are not phones: the message stays", () => {
+  for (const message of [
+    "Lesson 22222222-2222-4222-8222-222222222222 not found.",
+    "Expired at 2026-12-22T10:00:00.000Z.",
+    "Expired at 2026-12-22 10:00:00.",
+    "Expired on 2026-12-22, made 2026-12-21.",
+  ]) {
+    const error = new AppError(409, "EXPIRED", message);
+    assert.equal(safeError(error), error, message);
+  }
 });

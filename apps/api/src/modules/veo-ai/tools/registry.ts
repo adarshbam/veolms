@@ -40,6 +40,13 @@ export type ToolOwnership =
   | { by: "job"; where: string }
   | { by: "none"; why: string };
 
+type ToolRun<In, Out, Services> = (
+  services: Services,
+  actor: ToolActor,
+  input: In,
+  call: { via: AiCallVia },
+) => Promise<Out>;
+
 /**
  * One VeoAI tool: a plain function `(services, actor, input) -> output`.
  * It never reads the request: the app's route and MCP later both call it.
@@ -54,9 +61,10 @@ export interface ToolDefinition<In, Out, Services> {
   ownership: ToolOwnership;
   /**
    * Its answer holds course or learner text, which could be written to
-   * trick an AI: to an AI app it goes as `{ data, note }`.
+   * trick an AI: to an AI app it goes as `{ data, note }`. Required, so a
+   * new job cannot leave it out by mistake.
    */
-  untrusted?: boolean;
+  untrusted: boolean;
   input: z.ZodType<In>;
   output: z.ZodType<Out>;
   /** Checked with `assertCanManageCourse` on the course `courseOf` names. */
@@ -65,20 +73,25 @@ export interface ToolDefinition<In, Out, Services> {
   courseOf: (input: In) => string | null;
   /** Ids besides the course that the call touched, for the audit row. */
   touches?: (input: In, output: Out) => string[];
-  run: (
-    services: Services,
-    actor: ToolActor,
-    input: In,
-    call: { via: AiCallVia },
-  ) => Promise<Out>;
+  run: ToolRun<In, Out, Services>;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a list of tools with different shapes
-export type AnyTool<Services> = ToolDefinition<any, any, Services>;
+/**
+ * A tool in the runner's list: read and change jobs get all services, a
+ * confirm job only the read ones, so one that writes fails the typecheck.
+ */
+export type AnyTool<Services, ReadServices = Services> =
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a list of tools with different shapes
+  | (ToolDefinition<any, any, Services> & { kind: "read" | "change" })
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as above
+  | (ToolDefinition<any, any, ReadServices> & { kind: "confirm" });
 
-export function defineTool<In, Out, Services = unknown>(
-  tool: ToolDefinition<In, Out, Services>,
-) {
+export function defineTool<
+  In,
+  Out,
+  Services = unknown,
+  Kind extends VeoAiToolKind = VeoAiToolKind,
+>(tool: ToolDefinition<In, Out, Services> & { kind: Kind }) {
   return tool;
 }
 
@@ -122,9 +135,11 @@ export interface ToolCallCounts {
   changes: number;
 }
 
-export interface ToolRunnerDeps<Services> {
-  tools: readonly AnyTool<Services>[];
+export interface ToolRunnerDeps<Services, ReadServices = Services> {
+  tools: readonly AnyTool<Services, ReadServices>[];
   services: Services;
+  /** What a confirm job gets: no method that writes. */
+  readServices: ReadServices;
   now?: () => Date;
   /**
    * Writes the call's audit row now, before the tool runs, and counts the
@@ -182,13 +197,13 @@ const outcomeOf = (error: unknown): VeoAiToolOutcome =>
   error instanceof AppError && error.statusCode < 500 ? "refused" : "failed";
 
 /**
- * Runs one tool: input checked, the per-person limits, the course
+ * Runs one tool: the per-person limits, input checked, the course
  * permission, the tool, its output checked, then learner ids swapped for
  * codes and personal fields dropped (errors too). Every call that names a real tool leaves one
  * audit row, refused and failed ones too.
  */
-export async function runTool<Services>(
-  deps: ToolRunnerDeps<Services>,
+export async function runTool<Services, ReadServices>(
+  deps: ToolRunnerDeps<Services, ReadServices>,
   actor: ToolActor,
   name: string,
   rawInput: unknown,
@@ -233,6 +248,11 @@ export async function runTool<Services>(
   let output: unknown;
   const limited = limitError(claim, tool.kind);
   try {
+    // Limits first: a blocked app sending bad input is still "limited".
+    if (limited) {
+      await finish("limited");
+      throw limited;
+    }
     if (!parsed.success)
       throw new AppError(
         400,
@@ -243,24 +263,29 @@ export async function runTool<Services>(
           message: issue.message,
         })),
       );
-    if (limited) {
-      await finish("limited");
-      throw limited;
-    }
 
     if (courseId !== null)
       await deps.assertCanManage(actor, courseId, tool.permission);
 
+    const call = { via };
     output = tool.output.parse(
-      await tool.run(deps.services, actor, parsed.data, { via }),
+      tool.kind === "confirm"
+        ? await tool.run(deps.readServices, actor, parsed.data, call)
+        : await tool.run(deps.services, actor, parsed.data, call),
     );
     touched.push(...(tool.touches?.(parsed.data, output) ?? []));
     // A confirm job only describes the action; the runner saves it as waiting.
     if (tool.kind === "confirm") {
+      const draft = pendingActionDraftSchema.parse(output);
+      // Only the course the permission was checked on may be asked about.
+      if (draft.courseId !== courseId)
+        throw new Error(
+          `${tool.name} described an action on another course than the one checked.`,
+        );
       const answer = await deps.createPending(actor, {
         door: tool.door,
         action: tool.action ?? tool.name,
-        ...pendingActionDraftSchema.parse(output),
+        ...draft,
       });
       touched.push(answer.confirmId);
       output = answer;

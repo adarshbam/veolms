@@ -33,6 +33,7 @@ function setup(
   const outline = defineTool({
     name: "get_course_outline",
     kind: "read",
+    untrusted: false,
     door: "get_course_outline",
     ownership: { by: "registry" },
     input: z.strictObject({ courseId: z.uuid() }),
@@ -47,6 +48,7 @@ function setup(
   const deps: ToolRunnerDeps<unknown> = {
     tools: [outline],
     services: {},
+    readServices: {},
     now: () => new Date("2026-12-22T10:00:00Z"),
     // The real claim counts and inserts under one lock; here nothing awaits between.
     claimCall: async (row) => {
@@ -189,6 +191,7 @@ await test("a tool that throws writes a failed row; output not matching its sche
     defineTool({
       name: "get_house_standard",
       kind: "read",
+      untrusted: false,
       door: "get_house_standard",
       ownership: { by: "registry" },
       input: z.strictObject({}),
@@ -202,6 +205,7 @@ await test("a tool that throws writes a failed row; output not matching its sche
     defineTool({
       name: "list_my_courses",
       kind: "read",
+      untrusted: false,
       door: "list_my_courses",
       ownership: { by: "registry" },
       input: z.strictObject({}),
@@ -430,10 +434,13 @@ await test("course and learner text goes to an AI app wrapped as data; the app g
   );
 });
 
-function confirmJob() {
+function confirmJob(
+  over: { courseId?: string; seen?: (services: unknown) => void } = {},
+) {
   return defineTool({
     name: "save_quiz_draft",
     kind: "confirm",
+    untrusted: false,
     door: "courses_change",
     action: "publish_course",
     ownership: { by: "registry" },
@@ -441,9 +448,10 @@ function confirmJob() {
     output: pendingActionDraftSchema,
     permission: "course.publish",
     courseOf: (input) => input.courseId,
-    run: async (_services, _actor, input) => {
+    run: async (services, _actor, input) => {
+      over.seen?.(services);
       return {
-        courseId: input.courseId,
+        courseId: over.courseId ?? input.courseId,
         input: { courseId: input.courseId },
         stamp: "2026-12-22T09:00:00.000Z",
         summary: "Publish 'Node'.",
@@ -490,4 +498,37 @@ await test("a confirm the person may not make leaves no waiting request", async 
   );
   assert.deepEqual(pending, []);
   assert.equal(rows[0]!.outcome, "refused");
+});
+
+await test("a confirm job gets the read services, never the ones that write", async () => {
+  const { deps } = setup();
+  const reads = { reads: true };
+  deps.services = { writes: true };
+  deps.readServices = reads;
+  let seen: unknown;
+  deps.tools = [confirmJob({ seen: (services) => (seen = services) })];
+  await runTool(deps, actor, "save_quiz_draft", { courseId: COURSE }, "mcp");
+  assert.equal(seen, reads);
+});
+
+await test("a confirm request for another course than the one checked is refused; nothing waits", async () => {
+  const { deps, rows, pending } = setup();
+  deps.tools = [
+    confirmJob({ courseId: "33333333-3333-4333-8333-333333333333" }),
+  ];
+  await assert.rejects(
+    runTool(deps, actor, "save_quiz_draft", { courseId: COURSE }, "mcp"),
+  );
+  assert.deepEqual(pending, []);
+  assert.equal(rows[0]!.outcome, "failed");
+});
+
+await test("a blocked app sending bad input is recorded as limited", async () => {
+  const { deps, rows, checked } = setup({ recent: TOOL_CALLS_PER_MINUTE });
+  await assert.rejects(
+    runTool(deps, actor, "get_course_outline", { courseId: "nope" }, "app"),
+    (error: AppError) => error.statusCode === 429,
+  );
+  assert.deepEqual(checked, []);
+  assert.equal(rows[0]!.outcome, "limited");
 });

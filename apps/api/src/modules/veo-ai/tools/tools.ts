@@ -19,18 +19,19 @@ import {
   listLessonQuizLatestPrompts,
 } from "./tools.repository.ts";
 import { listLiveQuizQuestions } from "../context/lesson-quiz.repository.ts";
-import type { ToolServices } from "./tool-services.ts";
+import type { ReadToolServices, ToolServices } from "./tool-services.ts";
 
 /** Every VeoAI tool. Short on purpose: each one costs tokens in MCP later. */
-export const VEO_AI_TOOLS: readonly AnyTool<ToolServices>[] = [
-  listMyCourses,
-  getCourseOutline,
-  getLectureMaterial,
-  getConfusionSummary,
-  getHouseStandard,
-  checkQuizTool,
-  saveQuizDraft,
-];
+export const VEO_AI_TOOLS: readonly AnyTool<ToolServices, ReadToolServices>[] =
+  [
+    listMyCourses,
+    getCourseOutline,
+    getLectureMaterial,
+    getConfusionSummary,
+    getHouseStandard,
+    checkQuizTool,
+    saveQuizDraft,
+  ];
 
 /** The runner's wiring: the audit table, the editors' course rule. */
 export function createToolRunnerDeps(
@@ -39,7 +40,7 @@ export function createToolRunnerDeps(
     ToolServices,
     "lessonFlags" | "livePrompts" | "lessonQuizId" | "assertCanManage"
   >,
-): ToolRunnerDeps<ToolServices> {
+): ToolRunnerDeps<ToolServices, ReadToolServices> {
   const services: ToolServices = {
     ...built,
     lessonFlags: (lessonIds) => listLessonFlags(database, lessonIds),
@@ -59,9 +60,26 @@ export function createToolRunnerDeps(
       await assertCanManageCourse(database, actor, course, permission);
     },
   };
+  // A new object of read methods only: the service objects behind them also write.
+  const { courseService } = built;
+  const readServices: ReadToolServices = {
+    courseService: {
+      findCourseById: courseService.findCourseById.bind(courseService),
+      getCourseContent: courseService.getCourseContent.bind(courseService),
+      getLessonDescription:
+        courseService.getLessonDescription.bind(courseService),
+      listMyCourses: courseService.listMyCourses.bind(courseService),
+      findLessonById: courseService.findLessonById.bind(courseService),
+    },
+    lessonFlags: services.lessonFlags,
+    livePrompts: services.livePrompts,
+    assertCanManage: services.assertCanManage,
+    lessonQuizId: services.lessonQuizId,
+  };
   return {
     tools: VEO_AI_TOOLS,
     services,
+    readServices,
     claimCall: (row, now) => claimCall(database, row, now),
     finishCall: (id, outcome, touched) =>
       finishCall(database, id, outcome, touched),

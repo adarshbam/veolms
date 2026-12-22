@@ -91,8 +91,11 @@ export async function toLearnerCodes(
 }
 
 const EMAIL = /[^\s@"]+@[^\s@"]+\.[a-z]{2,}/iu;
-// Ten or more digits with only spaces between: a phone, not a UUID.
-const PHONE = /(?<![\w-])\+?\d(?:[ ]?\d){9,}(?![\w-])/u;
+// Ten or more digits with spaces, dashes, dots or brackets between. UUIDs
+// and ISO dates are taken out first, so their digits do not count.
+const PHONE = /(?<!\w)\+?\(?\d(?:[ .()-]{0,2}\d){9,}(?!\w)/u;
+const NOT_PHONE =
+  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?/giu;
 
 function hasPersonalKey(value: unknown): boolean {
   if (Array.isArray(value)) return value.some(hasPersonalKey);
@@ -117,7 +120,11 @@ const FIXED_TEXT: Readonly<Record<number, string>> = {
 export function safeError(error: unknown): unknown {
   if (!(error instanceof AppError)) return error;
   const text = JSON.stringify([error.message, error.issues, error.details]);
-  if (!EMAIL.test(text) && !PHONE.test(text) && !hasPersonalKey(error.details))
+  if (
+    !EMAIL.test(text) &&
+    !PHONE.test(text.replace(NOT_PHONE, " ")) &&
+    !hasPersonalKey(error.details)
+  )
     return error;
   return new AppError(
     error.statusCode,

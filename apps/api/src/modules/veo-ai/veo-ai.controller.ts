@@ -1,8 +1,10 @@
 import type { FastifyRequest } from "fastify";
 import { runTool, type ToolRunnerDeps } from "./tools/registry.ts";
-import type { ToolServices } from "./tools/tool-services.ts";
+import type { ReadToolServices, ToolServices } from "./tools/tool-services.ts";
 
-export function createVeoAiController(deps: ToolRunnerDeps<ToolServices>) {
+export function createVeoAiController(
+  deps: ToolRunnerDeps<ToolServices, ReadToolServices>,
+) {
   return {
     /** One tool call from the app; MCP will call `runTool` with "mcp". */
     callTool: async (request: FastifyRequest) => {

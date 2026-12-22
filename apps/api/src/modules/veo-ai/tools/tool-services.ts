@@ -38,3 +38,23 @@ export interface ToolServices extends LectureContextDeps {
   /** The quiz attached to the lecture, if any. */
   lessonQuizId: (courseId: string, lessonId: string) => Promise<string | null>;
 }
+
+/**
+ * What a confirm job gets: reads only. Picked, not omitted, so a service
+ * added later is not handed to confirm jobs by default. Left out: the
+ * database handle, storage, the quiz services (they write) and the
+ * confusion summary (it may build and store one).
+ */
+export type ReadToolServices = Pick<
+  ToolServices,
+  "lessonFlags" | "livePrompts" | "assertCanManage" | "lessonQuizId"
+> & {
+  courseService: Pick<
+    ToolServices["courseService"],
+    | "findCourseById"
+    | "getCourseContent"
+    | "getLessonDescription"
+    | "listMyCourses"
+    | "findLessonById"
+  >;
+};

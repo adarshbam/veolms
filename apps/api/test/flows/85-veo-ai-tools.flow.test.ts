@@ -433,6 +433,28 @@ await test("saving the same questions again is refused: the lecture's draft coun
   }
 });
 
+await test("prints each job's answer size on the seeded course (no limit)", async () => {
+  const lecture = { courseId: courseA.id, lessonId: quizLesson };
+  const draft = { ...lecture, questions: [question(LIVE_PROMPT)] };
+  const calls: [string, Record<string, unknown>][] = [
+    ["list_my_courses", {}],
+    ["get_course_outline", { courseId: courseA.id }],
+    ["get_lecture_material", lecture],
+    ["get_confusion_summary", lecture],
+    ["get_house_standard", { kind: "quiz" }],
+    ["check_quiz", draft],
+    // Repeats a live question, so the gate refuses it and nothing is saved.
+    ["save_quiz_draft", draft],
+  ];
+  const lines: string[] = [];
+  for (const [name, input] of calls) {
+    const answer = await call(admin, name, input);
+    assert.equal(answer.status, 200, `${name}: ${JSON.stringify(answer.body)}`);
+    lines.push(`${name}: ${JSON.stringify(answer.body.data).length} chars`);
+  }
+  console.log(`VeoAI answer sizes:\n${lines.join("\n")}`);
+});
+
 await test("calls sent all at once cannot pass the per-minute limit", async () => {
   const busy = await signedUpLearner(flow, "toolbusy");
   await grantPlatformRole(flow.database, {
