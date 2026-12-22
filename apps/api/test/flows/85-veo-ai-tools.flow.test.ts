@@ -1,0 +1,407 @@
+/**
+ * VeoAI tools through the staff route `POST /v1/veo-ai/tools/:name`.
+ *
+ * Staff read a course and save quiz drafts with the same permission checks
+ * the editors use; every call leaves one audit row. An instructor reaches
+ * only their own course, a learner or a signed-out visitor nothing. A save
+ * runs the quiz gate first and never touches what learners see.
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { clearAllCaches } from "@veolms/api-core";
+import { grantPlatformRole } from "@veolms/database";
+
+import { SYSTEM_ROLES } from "../../../../packages/database/src/seed/rbac.ts";
+import {
+  signedInAdmin,
+  signedUpLearner,
+  startFlowApp,
+  type FlowClient,
+} from "./setup/flow-app.ts";
+import { createCourse, enrollForFree } from "./setup/flow-courses.ts";
+
+const flow = await startFlowApp();
+const admin = await signedInAdmin(flow);
+
+const courseA = await createCourse(flow, {
+  title: "Tools course A",
+  pricing: "free",
+  lessons: [{ preview: true }, {}, {}],
+});
+const courseB = await createCourse(flow, { title: "Tools course B" });
+
+const teacher = await signedUpLearner(flow, "toolteacher");
+await grantPlatformRole(flow.database, {
+  userId: teacher.userId,
+  roleId: SYSTEM_ROLES.instructor.id,
+});
+await flow.database
+  .updateTable("courses")
+  .set({ creator_id: teacher.userId })
+  .where("id", "=", courseA.id)
+  .execute();
+clearAllCaches();
+const instructor = flow.visitor();
+await instructor.signIn(teacher.learner.email);
+
+const {
+  client: learner,
+  learner: learnerNames,
+  userId: learnerId,
+} = await signedUpLearner(flow, "toollearner");
+assert.equal((await enrollForFree(learner, courseA)).status, 200);
+
+async function call<T = Record<string, unknown>>(
+  client: FlowClient,
+  name: string,
+  input: Record<string, unknown> = {},
+) {
+  return await client.post<T>(`/v1/veo-ai/tools/${name}`, input);
+}
+
+const auditOf = (userId: string) =>
+  flow.database
+    .selectFrom("veo_ai_tool_calls")
+    .selectAll()
+    .where("user_id", "=", userId)
+    .orderBy("created_at")
+    .execute();
+
+const question = (prompt: string) => ({
+  questionType: "single_choice",
+  prompt,
+  points: 1,
+  explanation: "The lecture shows it.",
+  options: [
+    { text: "Runs code after a delay", isCorrect: true },
+    { text: "Stops the program", isCorrect: false },
+    { text: "Starts a new thread", isCorrect: false },
+  ],
+});
+
+const LIVE_PROMPT = "What does `setTimeout` do?";
+const quizLesson = courseA.lessons[1]!.id;
+const emptyLesson = courseA.lessons[2]!.id;
+
+/** A published quiz on a lecture, as the quiz editor makes one. */
+async function publishedQuiz(lessonId: string) {
+  const created = await admin.post<{ id: string }>("/v1/quizzes/complete", {
+    title: "Timers",
+    questions: [question(LIVE_PROMPT)],
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const quizId = created.body.data!.id;
+  const published = await admin.post<{
+    versions: { id: string; publishedAt: string | null }[];
+  }>(`/v1/quizzes/${quizId}/publish`);
+  assert.equal(published.status, 200, JSON.stringify(published.body));
+  const versionId = published.body.data!.versions.find(
+    (version) => version.publishedAt,
+  )!.id;
+  const attached = await admin.post(
+    `/v1/courses/${courseA.id}/lessons/${lessonId}/quiz-assignment`,
+    { quizVersionId: versionId },
+  );
+  assert.equal(attached.status, 201, JSON.stringify(attached.body));
+  return { quizId, versionId };
+}
+
+await test("an admin lists courses and reads an outline", async () => {
+  const listed = await call<{ courses: { id: string }[] }>(
+    admin,
+    "list_my_courses",
+  );
+  assert.equal(listed.status, 200, JSON.stringify(listed.body));
+  const ids = listed.body.data!.courses.map((course) => course.id);
+  assert.ok(ids.includes(courseA.id));
+  assert.ok(ids.includes(courseB.id));
+
+  const outline = await call<{
+    title: string;
+    sections: { lessons: { id: string; hasQuiz: boolean }[] }[];
+  }>(admin, "get_course_outline", { courseId: courseA.id });
+  assert.equal(outline.status, 200, JSON.stringify(outline.body));
+  assert.equal(outline.body.data!.title, "Tools course A");
+  assert.deepEqual(
+    outline.body.data!.sections.flatMap((section) =>
+      section.lessons.map((lesson) => lesson.id),
+    ),
+    courseA.lessons.map((lesson) => lesson.id),
+  );
+
+  const material = await call<{ lessonTitle: string; text: string }>(
+    admin,
+    "get_lecture_material",
+    { courseId: courseA.id, lessonId: quizLesson },
+  );
+  assert.equal(material.status, 200, JSON.stringify(material.body));
+  assert.match(material.body.data!.text, /Tools course A/u);
+
+  const standard = await call<{ writingStyle: string; floor: string[] }>(
+    admin,
+    "get_house_standard",
+    { kind: "quiz" },
+  );
+  assert.equal(standard.status, 200, JSON.stringify(standard.body));
+  assert.match(standard.body.data!.writingStyle, /Answer first/u);
+
+  const rows = await flow.database
+    .selectFrom("veo_ai_tool_calls")
+    .selectAll()
+    .where("tool", "=", "get_course_outline")
+    .where("course_id", "=", courseA.id)
+    .execute();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]!.outcome, "ok");
+  assert.equal(rows[0]!.kind, "read");
+  assert.equal(rows[0]!.via, "app");
+});
+
+await test("an instructor reaches their own course only; another's is refused and audited", async () => {
+  const listed = await call<{ courses: { id: string }[] }>(
+    instructor,
+    "list_my_courses",
+  );
+  assert.equal(listed.status, 200, JSON.stringify(listed.body));
+  const ids = listed.body.data!.courses.map((course) => course.id);
+  assert.ok(ids.includes(courseA.id));
+  assert.ok(!ids.includes(courseB.id));
+
+  const own = await call(instructor, "get_course_outline", {
+    courseId: courseA.id,
+  });
+  assert.equal(own.status, 200, JSON.stringify(own.body));
+
+  const other = await call(instructor, "get_course_outline", {
+    courseId: courseB.id,
+  });
+  assert.equal(other.status, 403, JSON.stringify(other.body));
+  assert.equal(other.body.data, undefined, "no data comes back");
+  assert.doesNotMatch(JSON.stringify(other.body), /Tools course B/u);
+
+  const refused = (await auditOf(teacher.userId)).filter(
+    (row) => row.course_id === courseB.id,
+  );
+  assert.equal(refused.length, 1);
+  assert.equal(refused[0]!.outcome, "refused");
+  assert.equal(refused[0]!.tool, "get_course_outline");
+});
+
+await test("a learner and a signed-out visitor are stopped before any tool runs", async () => {
+  const asLearner = await call(learner, "get_course_outline", {
+    courseId: courseA.id,
+  });
+  assert.equal(asLearner.status, 403, JSON.stringify(asLearner.body));
+  const signedOut = await call(flow.visitor(), "list_my_courses");
+  assert.equal(signedOut.status, 401, JSON.stringify(signedOut.body));
+  assert.equal((await auditOf(learnerId)).length, 0);
+});
+
+await test("the confusion summary holds no learner's name or words", async () => {
+  const lessonId = courseA.lessons[0]!.id;
+  for (const content of [
+    `I am ${learnerNames.displayName}, why are timers late?`,
+    `${learnerNames.username} here: SECRET-COMMENT poll or check?`,
+    "Is setImmediate a timer?",
+  ]) {
+    const made = await learner.post(
+      `/v1/courses/${courseA.id}/lessons/${lessonId}/threads`,
+      {
+        courseId: courseA.id,
+        lessonId,
+        kind: "comment",
+        content,
+        visibility: "public",
+      },
+    );
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+  }
+  // The summary as an earlier draft stored it (names already taken out).
+  await flow.database
+    .insertInto("lesson_confusion_summaries")
+    .values({
+      lesson_id: lessonId,
+      course_id: courseA.id,
+      summary: JSON.stringify({
+        concepts: [
+          {
+            concept: "Timer order",
+            confuses: "They think timers run first.",
+            comments: 3,
+            wrongShare: null,
+          },
+        ],
+      }),
+      comment_count: 3,
+      answer_count: 0,
+      input_hash: "flow",
+      model: null,
+      built_by: null,
+    })
+    .execute();
+
+  const summary = await call<{ concepts: { concept: string }[] }>(
+    admin,
+    "get_confusion_summary",
+    { courseId: courseA.id, lessonId },
+  );
+  assert.equal(summary.status, 200, JSON.stringify(summary.body));
+  assert.equal(summary.body.data!.concepts[0]!.concept, "Timer order");
+  const text = JSON.stringify(summary.body);
+  for (const secret of [
+    learnerNames.displayName,
+    learnerNames.username,
+    "SECRET-COMMENT",
+  ])
+    assert.ok(!text.includes(secret), `${secret} must not come back`);
+});
+
+await test("a draft that repeats a live question is refused with the gate's error; nothing is saved", async () => {
+  const live = await publishedQuiz(quizLesson);
+  const versionsBefore = await flow.database
+    .selectFrom("quiz_versions")
+    .select("id")
+    .where("quiz_id", "=", live.quizId)
+    .execute();
+  const quizzesBefore = await flow.database
+    .selectFrom("quizzes")
+    .select("id")
+    .execute();
+
+  const checked = await call<{ ok: boolean; errors: { index: number }[] }>(
+    instructor,
+    "check_quiz",
+    {
+      courseId: courseA.id,
+      lessonId: quizLesson,
+      questions: [question("What does setTimeout do")],
+    },
+  );
+  assert.equal(checked.status, 200, JSON.stringify(checked.body));
+  assert.equal(checked.body.data!.ok, false);
+
+  const saved = await call<{
+    saved: boolean;
+    quizId: string | null;
+    check: { errors: { message: string }[] };
+  }>(instructor, "save_quiz_draft", {
+    courseId: courseA.id,
+    lessonId: quizLesson,
+    questions: [question("Why is a timer late?"), question(LIVE_PROMPT)],
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal(saved.body.data!.saved, false);
+  assert.equal(saved.body.data!.quizId, null);
+  assert.match(saved.body.data!.check.errors[0]!.message, /repeats/u);
+
+  const versionsAfter = await flow.database
+    .selectFrom("quiz_versions")
+    .select("id")
+    .where("quiz_id", "=", live.quizId)
+    .execute();
+  assert.equal(versionsAfter.length, versionsBefore.length);
+  assert.equal(
+    (await flow.database.selectFrom("quizzes").select("id").execute()).length,
+    quizzesBefore.length,
+  );
+});
+
+await test("a good draft is saved as a draft; the published quiz stays as learners see it", async () => {
+  const assignment = await flow.database
+    .selectFrom("quiz_assignments")
+    .select(["quiz_id", "quiz_version_id"])
+    .where("lesson_id", "=", quizLesson)
+    .where("deleted_at", "is", null)
+    .executeTakeFirstOrThrow();
+
+  // A lecture that has a quiz: the questions go to its editable version.
+  const added = await call<{ saved: boolean; quizId: string }>(
+    admin,
+    "save_quiz_draft",
+    {
+      courseId: courseA.id,
+      lessonId: quizLesson,
+      questions: [question("Why is a timer late?")],
+    },
+  );
+  assert.equal(added.status, 200, JSON.stringify(added.body));
+  assert.equal(added.body.data!.saved, true);
+  assert.equal(added.body.data!.quizId, assignment.quiz_id);
+
+  const after = await flow.database
+    .selectFrom("quiz_assignments")
+    .select("quiz_version_id")
+    .where("lesson_id", "=", quizLesson)
+    .where("deleted_at", "is", null)
+    .executeTakeFirstOrThrow();
+  assert.equal(after.quiz_version_id, assignment.quiz_version_id);
+  const livePrompts = await flow.database
+    .selectFrom("quiz_questions")
+    .select("prompt")
+    .where("quiz_version_id", "=", assignment.quiz_version_id)
+    .execute();
+  assert.deepEqual(
+    livePrompts.map((row) => row.prompt),
+    [LIVE_PROMPT],
+  );
+  const draft = await flow.database
+    .selectFrom("quiz_versions")
+    .select("id")
+    .where("quiz_id", "=", assignment.quiz_id)
+    .where("published_at", "is", null)
+    .executeTakeFirstOrThrow();
+  const draftPrompts = await flow.database
+    .selectFrom("quiz_questions")
+    .select("prompt")
+    .where("quiz_version_id", "=", draft.id)
+    .where("deleted_at", "is", null)
+    .orderBy("position")
+    .execute();
+  assert.deepEqual(
+    draftPrompts.map((row) => row.prompt),
+    [LIVE_PROMPT, "Why is a timer late?"],
+  );
+  const quiz = await flow.database
+    .selectFrom("quizzes")
+    .select("status")
+    .where("id", "=", assignment.quiz_id)
+    .executeTakeFirstOrThrow();
+  assert.equal(quiz.status, "published");
+
+  // A lecture with no quiz: a new draft quiz, attached and hidden.
+  const made = await call<{ saved: boolean; quizId: string }>(
+    instructor,
+    "save_quiz_draft",
+    {
+      courseId: courseA.id,
+      lessonId: emptyLesson,
+      title: "Event loop check",
+      questions: [question("Which phase runs timers?")],
+    },
+  );
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  assert.equal(made.body.data!.saved, true);
+  const newQuiz = await flow.database
+    .selectFrom("quizzes")
+    .select(["status", "title", "creator_id"])
+    .where("id", "=", made.body.data!.quizId)
+    .executeTakeFirstOrThrow();
+  assert.equal(newQuiz.status, "draft");
+  assert.equal(newQuiz.title, "Event loop check");
+  assert.equal(newQuiz.creator_id, teacher.userId);
+  const attached = await flow.database
+    .selectFrom("quiz_assignments")
+    .select("quiz_id")
+    .where("lesson_id", "=", emptyLesson)
+    .where("deleted_at", "is", null)
+    .executeTakeFirstOrThrow();
+  assert.equal(attached.quiz_id, made.body.data!.quizId);
+
+  const saves = (await auditOf(teacher.userId)).filter(
+    (row) => row.tool === "save_quiz_draft",
+  );
+  assert.ok(saves.every((row) => row.kind === "change"));
+});
+
+await flow.close();

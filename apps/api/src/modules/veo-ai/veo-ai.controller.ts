@@ -1,0 +1,19 @@
+import type { FastifyRequest } from "fastify";
+import { runTool, type ToolRunnerDeps } from "./tools/registry.ts";
+import type { ToolServices } from "./tools/tool-services.ts";
+
+export function createVeoAiController(deps: ToolRunnerDeps<ToolServices>) {
+  return {
+    /** One tool call from the app; MCP will call `runTool` with "mcp". */
+    callTool: async (request: FastifyRequest) => {
+      const user = request.user!;
+      return await runTool(
+        deps,
+        { id: user.id, roles: user.roles },
+        (request.params as { name: string }).name,
+        request.body ?? {},
+        "app",
+      );
+    },
+  };
+}

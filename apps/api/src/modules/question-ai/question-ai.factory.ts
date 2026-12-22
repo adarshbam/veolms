@@ -63,13 +63,24 @@ export function createQuestionAiServices(input: {
     }),
     courseService,
   });
+  const quizAuthoring = createQuizAuthoringService(shared);
+  const quizAssignments = createAssignmentService(shared);
   const jobs = createQuestionJobsService({
     ...contextDeps,
     ai,
     quizAi,
     codingAi,
-    quizAuthoring: createQuizAuthoringService(shared),
-    quizAssignments: createAssignmentService(shared),
+    quizAuthoring,
+    quizAssignments,
   });
-  return { ai, quizAi, jobs };
+  return {
+    ai,
+    quizAi,
+    jobs,
+    // For the VeoAI tools: the same services, so the same checks.
+    contextDeps,
+    confusion,
+    quizAuthoring,
+    quizAssignments,
+  };
 }
