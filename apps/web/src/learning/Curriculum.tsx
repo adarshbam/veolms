@@ -1229,6 +1229,7 @@ export const Curriculum = memo(function Curriculum({
           scrollAreaLabel="Curriculum"
           contentRevision={`${selectedLesson}:${activeLessonSearch}:${expanded.join(",")}`}
           bottomClearance={scrollControlBottomClearance}
+          disabled={nothingFound}
         />
         {/* Until the course is known the header has nothing true to show:
             its title would be the address's slug, its progress zero, its
