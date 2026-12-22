@@ -1,10 +1,11 @@
-import type {
-  AiCallVia,
-  Permission,
-  VeoAiDoor,
-  VeoAiToolKind,
-  VeoAiToolName,
-  VeoAiToolOutcome,
+import {
+  VEO_AI_DATA_NOTE,
+  type AiCallVia,
+  type Permission,
+  type VeoAiDoor,
+  type VeoAiToolKind,
+  type VeoAiToolName,
+  type VeoAiToolOutcome,
 } from "@veolms/contracts";
 import type { FastifyBaseLogger } from "fastify";
 import type { z } from "zod";
@@ -48,6 +49,11 @@ export interface ToolDefinition<In, Out, Services> {
   /** Its action inside the door; none for a plain tool. */
   action?: string;
   ownership: ToolOwnership;
+  /**
+   * Its answer holds course or learner text, which could be written to
+   * trick an AI: to an AI app it goes as `{ data, note }`.
+   */
+  untrusted?: boolean;
   input: z.ZodType<In>;
   output: z.ZodType<Out>;
   /** Checked with `assertCanManageCourse` on the course `courseOf` names. */
@@ -249,5 +255,7 @@ export async function runTool<Services>(
     throw safeError(error);
   }
   await finish("ok");
-  return output;
+  return tool.untrusted && via === "mcp"
+    ? { data: output, note: VEO_AI_DATA_NOTE }
+    : output;
 }
