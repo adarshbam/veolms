@@ -104,6 +104,7 @@ import {
   readLoginPurpose,
 } from "../routing/routeAccess";
 import { LoginDialogHost } from "../auth/LoginDialogHost";
+import { ShortcutsHost } from "../shortcuts/ShortcutsHost";
 import {
   getNavigationDestination,
   getRoleNavigationItems,
@@ -2164,6 +2165,7 @@ export default function AcademyLayout() {
             }
           />
           <LoginDialogHost />
+          <ShortcutsHost />
           <ProfilePreviewHost />
         </TabHistoryProvider>
       </ProfileNavigationProvider>
