@@ -92,7 +92,7 @@ export function ShortcutsDialog({
   useEffect(() => closeRef.current?.focus({ preventScroll: true }), []);
 
   return createPortal(
-    <ModalOverlay className="bg-black/50" onClose={onClose}>
+    <ModalOverlay className="z-[1200] bg-black/50" onClose={onClose}>
       <div
         role="dialog"
         aria-modal="true"

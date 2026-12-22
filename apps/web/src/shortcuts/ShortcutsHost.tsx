@@ -34,7 +34,8 @@ export function ShortcutsHost() {
         event.metaKey ||
         event.altKey ||
         isTyping(event.target) ||
-        isModalOpen()
+        // The coding page is a full-screen layer, but a page to the learner.
+        isModalOpen("[data-coding-page]")
       )
         return;
       const place = shortcutPlaceOf(location.pathname, location.search);
