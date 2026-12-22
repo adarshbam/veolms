@@ -1,0 +1,30 @@
+import type { AssignmentService } from "../../quizzes/assignments/assignment.service.ts";
+import type { AuthoringService as QuizAuthoringService } from "../../quizzes/authoring/authoring.service.ts";
+import type { CourseService } from "../../courses/course/course.service.ts";
+import type { ConfusionService } from "../confusion/confusion.service.ts";
+import type { LectureContextDeps } from "../context/lecture-context.ts";
+
+/** What lessons already have, as sets of lesson ids. */
+export interface LessonFlags {
+  subtitles: Set<string>;
+  notes: Set<string>;
+  quizzes: Set<string>;
+  labs: Set<string>;
+}
+
+/** The services the VeoAI tools use: the ones the editors already use. */
+export interface ToolServices extends LectureContextDeps {
+  courseService: LectureContextDeps["courseService"] &
+    Pick<CourseService, "listMyCourses" | "findLessonById">;
+  confusion: Pick<ConfusionService, "summaryFor">;
+  quizAuthoring: Pick<
+    QuizAuthoringService,
+    "createQuizWithQuestions" | "publish" | "addQuestion"
+  >;
+  quizAssignments: Pick<AssignmentService, "assign">;
+  lessonFlags: (lessonIds: readonly string[]) => Promise<LessonFlags>;
+  /** Prompts of the questions learners of the lecture can meet now. */
+  livePrompts: (courseId: string, lessonId: string) => Promise<string[]>;
+  /** The quiz attached to the lecture, if any. */
+  lessonQuizId: (courseId: string, lessonId: string) => Promise<string | null>;
+}

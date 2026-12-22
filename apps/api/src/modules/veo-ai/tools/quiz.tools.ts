@@ -1,0 +1,166 @@
+import {
+  checkQuizInputSchema,
+  checkQuizOutputSchema,
+  getHouseStandardInputSchema,
+  getHouseStandardOutputSchema,
+  saveQuizDraftInputSchema,
+  saveQuizDraftOutputSchema,
+  type CreateQuizQuestionRequest,
+} from "@veolms/contracts";
+import { AppError } from "../../../lib/errors.ts";
+import { validateQuestionPayload } from "../../quizzes/authoring/authoring.service.ts";
+import type { GateIssue, GateResult } from "../gates/gate.ts";
+import {
+  checkQuizDraft,
+  LONGER_BY_CHARS,
+  MIN_FOR_PLACE,
+  SAME_PLACE_SHARE,
+} from "../gates/quiz-gate.ts";
+import { WRITING_STYLE } from "../recipes/writing-style.ts";
+import { requireLesson } from "./lecture.tools.ts";
+import { defineTool } from "./registry.ts";
+import type { ToolServices } from "./tool-services.ts";
+
+/**
+ * The quiz gate with every question's own shape: what a save would refuse
+ * (the quiz editor's rules) and what repeats a live question are errors.
+ * One check for Quiz AI in the app and for a teacher's own assistant.
+ */
+export function checkQuiz(
+  questions: readonly CreateQuizQuestionRequest[],
+  livePrompts: readonly string[],
+): GateResult {
+  const shape: GateIssue[] = [];
+  questions.forEach((question, index) => {
+    try {
+      validateQuestionPayload(question);
+    } catch (error) {
+      if (!(error instanceof AppError)) throw error;
+      shape.push({
+        index,
+        message: `Question ${index + 1}: ${error.message}`,
+      });
+    }
+  });
+  const gate = checkQuizDraft(questions, { livePrompts });
+  const errors = [...shape, ...gate.errors].sort(
+    (left, right) => (left.index ?? -1) - (right.index ?? -1),
+  );
+  return { ok: errors.length === 0, errors, warnings: gate.warnings };
+}
+
+/** The public quiz rules in plain words, and the shared writing style. */
+export const getHouseStandard = defineTool({
+  name: "get_house_standard",
+  kind: "read",
+  input: getHouseStandardInputSchema,
+  output: getHouseStandardOutputSchema,
+  permission: "course.read",
+  courseOf: () => null,
+  run: async () => ({
+    kind: "quiz" as const,
+    floor: [
+      "A single-choice question has exactly one correct option.",
+      "A multiple-choice question has at least one correct option.",
+      "A true/false question has exactly two options, one correct.",
+      "No question repeats a question this lecture's published quiz already asks (case, quotes and end punctuation do not count).",
+    ],
+    warnings: [
+      `The right answer sits in the same place (for example option A) in more than ${SAME_PLACE_SHARE * 100}% of the single-choice questions (from ${MIN_FOR_PLACE} questions up).`,
+      `The right option is much longer than the wrong ones (nearly twice as long, and ${LONGER_BY_CHARS} or more characters longer).`,
+    ],
+    guidance: [
+      "Ask only about what this lecture and the lectures before it teach.",
+      "Each wrong option is a mistake a learner really makes.",
+      "Each question has a short explanation of why the right answer is right.",
+    ],
+    writingStyle: WRITING_STYLE,
+  }),
+});
+
+async function checkForLesson(
+  services: ToolServices,
+  input: { courseId: string; lessonId: string },
+  questions: readonly CreateQuizQuestionRequest[],
+) {
+  const lesson = await requireLesson(services, input.courseId, input.lessonId);
+  const live = await services.livePrompts(input.courseId, input.lessonId);
+  return { lesson, check: checkQuiz(questions, live) };
+}
+
+/** Runs the quiz gate on drafted questions for a lecture. Saves nothing. */
+export const checkQuizTool = defineTool({
+  name: "check_quiz",
+  kind: "read",
+  input: checkQuizInputSchema,
+  output: checkQuizOutputSchema,
+  permission: "quiz.create",
+  courseOf: (input) => input.courseId,
+  run: async (services: ToolServices, _actor, input) =>
+    (await checkForLesson(services, input, input.questions)).check,
+});
+
+/**
+ * Saves drafted questions as a draft, after the gate. With errors nothing
+ * is saved and the errors come back. A lecture with no quiz gets a new
+ * draft quiz attached and hidden (as the course-wide run saves one); a
+ * lecture with a quiz gets the questions added to its editable version,
+ * so what learners see now stays as it is until a person publishes.
+ */
+export const saveQuizDraft = defineTool({
+  name: "save_quiz_draft",
+  kind: "change",
+  input: saveQuizDraftInputSchema,
+  output: saveQuizDraftOutputSchema,
+  permission: "quiz.create",
+  courseOf: (input) => input.courseId,
+  run: async (services: ToolServices, actor, input) => {
+    const { lesson, check } = await checkForLesson(
+      services,
+      input,
+      input.questions,
+    );
+    if (!check.ok) return { saved: false, quizId: null, check };
+
+    const questions = input.questions.map((question, position) => ({
+      ...question,
+      position: question.position ?? position,
+    }));
+    const existing = await services.lessonQuizId(
+      input.courseId,
+      input.lessonId,
+    );
+    if (existing) {
+      for (const question of input.questions)
+        await services.quizAuthoring.addQuestion(actor, existing, {
+          ...question,
+          position: undefined,
+        });
+      return { saved: true, quizId: existing, check };
+    }
+
+    const created = await services.quizAuthoring.createQuizWithQuestions(
+      actor,
+      {
+        title: input.title ?? `Quick check: ${lesson.title}`,
+        description: null,
+        instructions: null,
+        questions,
+      },
+    );
+    const frozen = await services.quizAuthoring.publish(
+      actor,
+      created.id,
+      "draft",
+    );
+    const version = frozen.versions.filter((item) => item.publishedAt).at(-1);
+    if (version)
+      await services.quizAssignments.assign(
+        actor,
+        input.courseId,
+        input.lessonId,
+        { quizVersionId: version.id },
+      );
+    return { saved: true, quizId: created.id, check };
+  },
+});

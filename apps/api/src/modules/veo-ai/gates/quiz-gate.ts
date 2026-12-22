@@ -13,13 +13,13 @@ export interface QuizDraftQuestion {
 }
 
 /** Below this many single-choice questions a pattern is chance. */
-const MIN_FOR_PLACE = 4;
+export const MIN_FOR_PLACE = 4;
 /** The right answer in one place in more than this share is a pattern. */
-const SAME_PLACE_SHARE = 0.6;
+export const SAME_PLACE_SHARE = 0.6;
 /** A right option this many times the others' mean length stands out... */
-const LONGER_RATIO = 1.8;
+export const LONGER_RATIO = 1.8;
 /** ...when it is also at least this many characters longer. */
-const LONGER_BY_CHARS = 20;
+export const LONGER_BY_CHARS = 20;
 
 /**
  * Lower case, without backticks and quotes, without the punctuation that

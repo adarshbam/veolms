@@ -102,6 +102,8 @@ export const getHouseStandardOutputSchema = z.object({
   floor: z.array(z.string()),
   /** What is shown to the teacher, not blocking. */
   warnings: z.array(z.string()),
+  /** How a good one is built; not checked. */
+  guidance: z.array(z.string()),
   writingStyle: z.string(),
 });
 
