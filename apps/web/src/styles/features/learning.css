@@ -63,8 +63,8 @@ html[data-app-hydrated="false"] .learning-workspace__main {
   }
 
   :root[data-lesson-page-scrollbar="visible"]:not([data-hide-scrollbars="true"])
-    .courses-main-frame:has(+ .floating-scrollbar--learning-page.is-visible)
-    > .courses-main--learning
+    .courses-main-frame
+    > .courses-main.courses-main--learning[data-floating-scrollbar-shown]
     .learning-workspace__main.is-curriculum-shown:not(
       .is-curriculum-collapsed
     ) {

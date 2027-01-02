@@ -43,6 +43,14 @@ type FloatingScrollbarProps = {
 };
 
 const NARROW = "(max-width: 640px)";
+/**
+ * On the scrollport while its floating scrollbar shows. Styles that make
+ * room for the scrollbar read this, not the scrollbar's own `is-visible`
+ * through `:has()`: a `:has()` on a box around the page has the browser
+ * look for elements to re-style each time anything in the page is added or
+ * removed.
+ */
+const SCROLLPORT_SHOWN_ATTRIBUTE = "data-floating-scrollbar-shown";
 const subscribeNarrow = (onChange: () => void) => {
   const media = window.matchMedia(NARROW);
   media.addEventListener("change", onChange);
@@ -100,6 +108,14 @@ export function FloatingScrollbar({
   );
   const unused = wideOnly && narrow;
   const scrollbarRef = useRef<HTMLSpanElement>(null);
+  /** The scrollport that carries the "scrollbar shows" mark, to clear it
+      when the scrollbar goes. */
+  const markedScrollportRef = useRef<HTMLElement | null>(null);
+  useLayoutEffect(
+    () => () =>
+      markedScrollportRef.current?.removeAttribute(SCROLLPORT_SHOWN_ATTRIBUTE),
+    [],
+  );
   const dragRef = useRef<ScrollbarDrag | null>(null);
   const [scrollportReadyVersion, setScrollportReadyVersion] = useState(0);
 
@@ -129,6 +145,7 @@ export function FloatingScrollbar({
     if (!scrollport || !scrollbar) return;
     if (unused) {
       scrollbar.classList.remove("is-visible");
+      scrollport.removeAttribute(SCROLLPORT_SHOWN_ATTRIBUTE);
       setChangedAttribute(scrollbar, "aria-hidden", "true");
       setChangedAttribute(scrollbar, "tabindex", "-1");
       return;
@@ -151,6 +168,8 @@ export function FloatingScrollbar({
         scrollport.scrollHeight > scrollport.clientHeight + 1;
 
       scrollbar.classList.toggle("is-visible", canScroll);
+      scrollport.toggleAttribute(SCROLLPORT_SHOWN_ATTRIBUTE, canScroll);
+      markedScrollportRef.current = scrollport;
       setChangedAttribute(
         scrollbar,
         "aria-hidden",
