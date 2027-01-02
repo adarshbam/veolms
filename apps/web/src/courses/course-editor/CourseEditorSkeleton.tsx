@@ -7,6 +7,7 @@ import { COURSE_PARTS } from "../course-edit/courseParts";
 import { parseWizardTab, type CourseWizardStepId } from "./wizardSteps";
 import { CourseEditorStatusBarSpace } from "./CourseEditorStatusBarSpace";
 import { CourseWizardSkeleton } from "./CourseWizardSkeleton";
+import { RootMark } from "../../shell/rootMarks";
 
 /** A grey bar standing in for text while the page loads. */
 const BAR = "rounded-md bg-[color-mix(in_srgb,var(--text)_9%,transparent)]";
@@ -39,6 +40,7 @@ export function CourseEditorSkeleton() {
     >
       <CourseEditorStatusBarSpace />
       <div className="lesson-editor-depth le-scale flex min-h-0 min-w-0 flex-1 flex-col bg-(--main-surface) motion-safe:[&_div:empty]:animate-pulse">
+        <RootMark name="data-lesson-editor-depth" />
         <h1 className="sr-only">{heading}</h1>
         {/* Top bar: "Courses", the title, the save state and Preview. */}
         <div

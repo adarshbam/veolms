@@ -16,6 +16,7 @@ import { getCourseEditorPath } from "../courseEditorRouting";
 import { EditorDraftsProvider } from "../../editing/drafts";
 import { PageSaveProvider } from "../../editing/save";
 import { LessonEditWorkspace } from "./LessonEditWorkspace";
+import { RootMark } from "../../shell/rootMarks";
 import { FullScreenLayer } from "../../components/layers/FullScreenLayer";
 import { UploadTrayDock } from "../lesson-video-upload/UploadTray";
 import { moveLegacyLessonPageDraft } from "./useLessonEditDraft";
@@ -197,6 +198,7 @@ export function LessonEditPage() {
     <MotionConfig reducedMotion="user">
       <LessonEditorDepthContext.Provider value={true}>
         <FullScreenLayer className="lesson-editor-depth le-scale z-48 bg-(--canvas) pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] max-[640px]:pb-[calc(58px_+_var(--app-viewport-safe-area-bottom,0px))]">
+          <RootMark name="data-lesson-editor-depth" />
           {body}
           {/* The page's one leave question (PageLeaveGuard) covers uploads too. */}
           <UploadTrayDock leaveQuestion={false} />

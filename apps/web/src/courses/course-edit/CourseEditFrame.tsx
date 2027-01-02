@@ -50,6 +50,7 @@ import {
 import type { CourseEditorStepId } from "../courseEditorRouting";
 import { COURSE_PARTS } from "./courseParts";
 import { CourseEditTopBar, SaveStateSlot } from "./CourseEditTopBar";
+import { RootMark } from "../../shell/rootMarks";
 import { AppMenuOpenContext } from "./useCourseSidebarOverride";
 import { useEditorBack } from "../editorReturn";
 
@@ -329,6 +330,7 @@ export function CourseEditFrame({
     <BesidePanelContext value={setBeside}>
       <MotionConfig reducedMotion="user">
         <div className="lesson-editor-depth le-scale flex min-h-0 min-w-0 flex-1 flex-col bg-(--main-surface)">
+          <RootMark name="data-lesson-editor-depth" />
           <CourseEditTopBar
             back={back}
             title={title}
