@@ -548,6 +548,16 @@ export function LessonAmbientProjection({
   useEffect(() => () => URL.revokeObjectURL(shellUrlRef.current), []);
 
   const visible = enabled && !error;
+  // The sidebar's menu fills change while the glow shows (navigation.css).
+  // They read this mark on the shell, not the glow's element through
+  // `:has()`: a `:has()` on the shell has the browser look for elements to
+  // re-style each time anything in the page is added or removed.
+  const shellGlowShown = visible && !fullscreen;
+  useLayoutEffect(() => {
+    if (!portalHost || !shellGlowShown) return;
+    portalHost.setAttribute("data-ambient-shell-glow", "");
+    return () => portalHost.removeAttribute("data-ambient-shell-glow");
+  }, [portalHost, shellGlowShown]);
   return (
     <>
       <span ref={anchorRef} hidden />
