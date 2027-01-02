@@ -118,6 +118,7 @@
       ],
       "flows": [],
       "journeys": [
+        "apps/web/tests/journeys/127-back-from-a-linked-note.spec.ts",
         "apps/web/tests/journeys/97-comment-edit-files.spec.ts",
         "apps/web/tests/journeys/98-mention-usernames.spec.ts",
         "apps/web/tests/journeys/99-discussion-panel-off-list.spec.ts",
@@ -161,7 +162,8 @@
         "apps/web/tests/journeys/113-lesson-ready-ahead.spec.ts",
         "apps/web/tests/journeys/114-lesson-is-looked-up-first.spec.ts",
         "apps/web/tests/journeys/115-lesson-word-search.spec.ts",
-        "apps/web/tests/journeys/116-lesson-opens-at-a-minute.spec.ts"
+        "apps/web/tests/journeys/116-lesson-opens-at-a-minute.spec.ts",
+        "apps/web/tests/journeys/117-scroll-button-place.spec.ts"
       ]
     },
     {
@@ -317,9 +319,13 @@
     },
     {
       "name": "discussions page",
-      "paths": ["apps/web/src/workspace/**"],
+      "paths": [
+        "apps/web/src/workspace/**",
+        "apps/web/src/learning/discussionLinks.ts"
+      ],
       "flows": [],
       "journeys": [
+        "apps/web/tests/journeys/126-lesson-from-discussions.spec.ts",
         "apps/web/tests/journeys/99-discussion-panel-off-list.spec.ts",
         "apps/web/tests/journeys/99-discussions-remember.spec.ts"
       ]
@@ -567,6 +573,17 @@
         "apps/web/tests/journeys/96-tasks-changes.spec.ts",
         "apps/web/tests/journeys/109-support-developer-task.spec.ts"
       ]
+    },
+    {
+      "name": "EMI",
+      "paths": [
+        "apps/web/src/courses/emi/**",
+        "apps/web/src/courses/CourseOverviewPage.tsx",
+        "apps/api/src/modules/commerce/emi/**",
+        "packages/contracts/src/commerce/emi.ts"
+      ],
+      "flows": ["apps/api/test/flows/131-emi.flow.test.ts"],
+      "journeys": ["apps/web/tests/journeys/131-buying-by-emi.spec.ts"]
     },
     {
       "name": "orders",
