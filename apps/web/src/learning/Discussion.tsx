@@ -826,12 +826,14 @@ function DiscussionInner({
       notes: notesWithLocalOnly,
     };
 
+    // Looked up in a set: searched for once per entry of the feed, a
+    // lesson's 3,000 comments were compared 4.5 million times here at every
+    // answer of the feed and every like.
+    const visibleIdentities = new Set(
+      visibleUnifiedDiscussionItems.map(({ identity }) => identity),
+    );
     for (const item of unifiedDiscussionItems) {
-      if (
-        !visibleUnifiedDiscussionItems.some(
-          ({ identity }) => identity === item.identity,
-        )
-      ) {
+      if (!visibleIdentities.has(item.identity)) {
         unifiedRemoteBaseRef.current.delete(item.identity);
         continue;
       }
