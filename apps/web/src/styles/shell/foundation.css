@@ -10,20 +10,16 @@
    page again (about 17ms of each frame on a tablet). Registered as not
    inherited, a write restyles the shell alone. The few boxes further in that
    read one ask for it with `inherit`. The initial value is the collapsed
-   rail, as in the `var()` fallbacks. */
-@property --sidebar-resize-preview-width {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 76px;
-}
+   rail, as in the `var()` fallbacks.
+
+   --sidebar-resize-preview-width is registered in
+   base/registered-properties.css, like every property below: this stylesheet
+   arrives after the page's first one, and an `@property` in it made Chrome
+   restyle the whole page when it did. */
 
 /* The logo's opacity at the width a drag has reached (written with the
-   width, see writeSidebarResizeWidth). Not inherited, for the same reason. */
-@property --sidebar-resize-logo-opacity {
-  syntax: "<number>";
-  inherits: false;
-  initial-value: 1;
-}
+   width, see writeSidebarResizeWidth). Not inherited, for the same reason:
+   --sidebar-resize-logo-opacity. */
 
 /* How far the page behind a lesson shows while the player minimizes or
    expands, and over how long (written on the learning motion stage, see
@@ -32,24 +28,8 @@
    computer (2026-11-15), several times per expand and on every frame of a
    swipe on a phone. Not inherited, a change restyles the stage and the
    surface that reads it (with `inherit`, LearningBackgroundSurface). The
-   initial values are the `var()` fallbacks. */
-@property --learning-background-reveal {
-  syntax: "<number>";
-  inherits: false;
-  initial-value: 0;
-}
-
-@property --learning-background-reveal-duration {
-  syntax: "<time>";
-  inherits: false;
-  initial-value: 0ms;
-}
-
-@property --main-surface-inline-start {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
+   initial values are the `var()` fallbacks: --learning-background-reveal,
+   --learning-background-reveal-duration and --main-surface-inline-start. */
 
 .courses-app {
   /* Above the frame: 12px, or the status bar's inset where that is more (an
@@ -526,12 +506,8 @@
 }
 
 /* How strongly the line shows, from 0 to 1. Registered as a number so that
-   it can ease between its steps. */
-@property --sidebar-resize-line-strength {
-  syntax: "<number>";
-  inherits: false;
-  initial-value: 0.34;
-}
+   it can ease between its steps: --sidebar-resize-line-strength, in
+   base/registered-properties.css. */
 
 /* The line lies half over the sidebar and half over the page beside it, and
    the page is not one colour down its edge (a dark hero, then the page's
