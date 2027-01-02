@@ -38,6 +38,8 @@ export function CourseEditorSkeleton() {
       data-testid="course-editor-skeleton"
       aria-busy="true"
     >
+      {/* The phone scroll lock, as the page itself holds it. */}
+      <RootMark name="data-course-wizard-active" value="true" />
       <CourseEditorStatusBarSpace />
       <div className="lesson-editor-depth le-scale flex min-h-0 min-w-0 flex-1 flex-col bg-(--main-surface) motion-safe:[&_div:empty]:animate-pulse">
         <RootMark name="data-lesson-editor-depth" />

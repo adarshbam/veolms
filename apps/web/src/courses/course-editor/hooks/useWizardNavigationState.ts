@@ -31,6 +31,7 @@ import {
   parseWizardTab,
 } from "../wizardSteps";
 import { withKeepScroll } from "../../../shell/applicationScroll";
+import { useRootMark } from "../../../shell/rootMarks";
 
 export interface UseWizardNavigationStateArgs {
   propCourseId: string | undefined;
@@ -188,16 +189,8 @@ export function useWizardNavigationState({
   const navigateToStepRef = useRef<
     (destination: CourseWizardStepId) => Promise<void>
   >((async () => {}) as any);
-  useEffect(() => {
-    if (typeof document !== "undefined") {
-      document.documentElement.dataset.courseWizardActive = "true";
-    }
-    return () => {
-      if (typeof document !== "undefined") {
-        delete document.documentElement.dataset.courseWizardActive;
-      }
-    };
-  }, []);
+  // The phone scroll lock (course-wizard.css), from before the first paint.
+  useRootMark("data-course-wizard-active", true, "true");
 
   useEffect(() => {
     if (
