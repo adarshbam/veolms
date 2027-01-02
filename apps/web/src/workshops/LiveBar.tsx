@@ -185,7 +185,7 @@ export function LiveBar({
   return (
     <section
       aria-label="On now or next"
-      className="sticky top-[calc(-1*var(--application-page-block-start))] z-6 mx-[calc(-1*var(--application-page-inline-gutter))] -mt-(--application-page-block-start) mb-4 bg-(--surface) pt-(--application-page-inset-top) max-[780px]:static"
+      className="sticky top-[calc(-1*var(--application-page-block-start))] [:root[data-content-layout=edge-to-edge]_&]:top-0 z-6 mx-[calc(-1*var(--application-page-inline-gutter))] -mt-(--application-page-block-start) mb-4 bg-(--surface) pt-(--application-page-inset-top) max-[780px]:static"
     >
       <PageTopBar
         live={state === "live"}
