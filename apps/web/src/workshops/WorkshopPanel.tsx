@@ -93,6 +93,7 @@ import {
   liveStateOf,
   onDay,
   sessionAhead,
+  withRoomState,
   type LiveState,
 } from "./liveTimes";
 import { useNow } from "./useNow";
@@ -232,9 +233,9 @@ export function WorkshopPanel({
 
 /** The day that runs or comes next; when all are over, the last. */
 function sessionOf(workshop: WorkshopAdmin, now: number) {
-  const days = [...workshop.sessions].sort(
-    (a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt),
-  );
+  const days = workshop.sessions
+    .map((session) => withRoomState(session, now))
+    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
   const ahead = days.filter((session) =>
     sessionAhead({ status: workshop.status, session }, now),
   );
@@ -843,7 +844,10 @@ function WorkshopDetails({
       </Heading>
       <ul className={`m-0 list-none p-0 ${panelCardClasses}`}>
         {sessions.map((session, index) => {
-          const dayState = liveStateOf({ status: "published", session }, now);
+          const dayState = liveStateOf(
+            { status: "published", session: withRoomState(session, now) },
+            now,
+          );
           return (
             <li
               key={session.id}

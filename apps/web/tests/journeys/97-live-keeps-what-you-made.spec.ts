@@ -1343,3 +1343,86 @@ for (const width of [1440, 800, 390])
     await page.keyboard.press("Escape");
     await expect(button(page, "Edit")).toHaveCount(0);
   });
+
+test("a class that runs past its planned end can still be joined, and one that ended early is over", async ({
+  page,
+}) => {
+  const { id } = await draft(page, `over${Date.now().toString(36)}`, [48, 72]);
+  await publish(page, id);
+  const plan = { starts: -2, ends: -0.5, liveState: "live" };
+  await page.route(/\/workshops\/admin\/[0-9a-f-]{36}$/u, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { data: WorkshopAdmin };
+    const [first] = body.data.sessions;
+    Object.assign(first!, {
+      startsAt: at(plan.starts),
+      endsAt: at(plan.ends),
+      liveState: plan.liveState,
+      // The clock alone.
+      state: plan.ends < 0 ? "ended" : "live",
+    });
+    await route.fulfill({ response, json: body });
+  });
+  await openWorkshop(page, id);
+  const panel = page.getByRole("complementary").last();
+  await expect(panel.getByText("Live now", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Join now" })).toBeVisible();
+
+  Object.assign(plan, { ends: 1, liveState: "ended" });
+  await openWorkshop(page, id);
+  // The next day's room, not the one that is over.
+  await expect(panel.getByRole("button", { name: "Open room" })).toBeVisible();
+  await expect(panel.getByText("Live now", { exact: true })).toHaveCount(0);
+});
+
+test("the people to add cannot be changed while they are being added", async ({
+  page,
+  academy,
+}) => {
+  const guest = await academy.createLearner("fixed");
+  await academy.signInAsAdmin();
+  const { workshop } = await meet(page, `fix${Date.now().toString(36)}`, {
+    startsAt: at(48),
+  });
+  await page.goto(`/workshops?meeting=${workshop.id}&tab=people`);
+  await button(page, "Add people").click({ timeout: 60_000 });
+  const people = page.getByRole("dialog", { name: "Add people" });
+  await people.getByRole("searchbox").fill(guest.email);
+  const person = people.getByRole("checkbox", {
+    name: new RegExp(guest.email, "u"),
+  });
+  await person.check();
+  const letGo = await hold(page, "POST", /\/v1\/meetings\/[^/]+\/invite/u);
+  await people.getByRole("button", { name: "Add 1", exact: true }).click();
+  await expect(people.getByText("Adding…")).toBeVisible();
+  await expect(person).toBeDisabled();
+  await expect(people.getByRole("searchbox")).toBeDisabled();
+  await expect(
+    people.getByRole("switch", { name: "Send an email" }),
+  ).toBeDisabled();
+  letGo();
+  await expect(people).toBeHidden();
+  await expect(page.getByText(guest.displayName).first()).toBeVisible();
+});
+
+test("repairing an old link leaves the seats of a free workshop alone", async ({
+  page,
+}) => {
+  const made = await create<WorkshopAdmin>(page, "/workshops/admin", {
+    title: `old${Date.now().toString(36)}`,
+    capacity: 100,
+    resources: [{ title: "Files", url: "ftp://example.com/files" }],
+    sessions: [],
+  });
+  await openWorkshop(page, made.id);
+  await button(page, "Edit").click();
+  await button(page, /^More options/u).click();
+  await page.getByLabel("Address of link 1").fill("https://example.com/files");
+  await button(page, "Save").click();
+  const saved = async () => {
+    const answer = await page.request.get(`${API}/workshops/admin/${made.id}`);
+    const { capacity, resources } = (await answer.json()).data as WorkshopAdmin;
+    return [capacity, resources[0]?.url];
+  };
+  await expect.poll(saved).toEqual([100, "https://example.com/files"]);
+});

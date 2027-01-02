@@ -230,18 +230,31 @@ export function workshopRequest(
       field: "links",
       message: "The address of a link must start with https://",
     };
+  return { ...filledIn(values, sessions), resources };
+}
+
+/** What is filled in, as the server keeps it; not checked. */
+function filledIn(
+  values: WorkshopValues,
+  sessions: WorkshopSessionInput[],
+): CreateWorkshopRequest {
+  const sold = values.isPaid && !values.courseId;
   return {
-    title,
+    title: values.title.trim(),
     summary: values.summary.trim() || null,
     description: values.description.trim() || null,
     coverMediaId: values.coverMediaId,
     coverUrl: values.coverUrl,
     ...(values.hostUserId ? { hostUserId: values.hostUserId } : {}),
     courseId: values.courseId || null,
-    priceMinor: sold ? priceMinor : null,
+    priceMinor: sold ? Math.round(Number(values.priceRupees) * 100) : null,
     currency: WORKSHOP_DEFAULT_CURRENCY,
-    capacity: limited ? seats : null,
-    resources,
+    capacity:
+      sold && values.capacity.trim() !== "" ? Number(values.capacity) : null,
+    resources: values.resources.map(({ title, url }) => ({
+      title: title.trim(),
+      url: url.trim(),
+    })),
     sessions,
   };
 }
@@ -254,17 +267,12 @@ export function changedRequest(
   base: WorkshopValues,
   request: CreateWorkshopRequest,
 ): UpdateWorkshopRequest {
-  const before = workshopRequest(base, base);
-  if ("field" in before) {
-    // What was saved cannot be compared, but a price left as it is still stays
-    // out: one from before the limits is refused.
-    const { priceMinor, currency, ...rest } = request;
-    const saved =
-      base.isPaid && !base.courseId
-        ? Math.round(Number(base.priceRupees) * 100)
-        : null;
-    return priceMinor === saved ? rest : { ...rest, priceMinor, currency };
-  }
+  // Not checked: what was saved long ago may not fit today's rules.
+  const days = sessionInputs(base.sessions);
+  const before = {
+    ...filledIn(base, []),
+    sessions: Array.isArray(days) ? days : null,
+  };
   const changed = Object.fromEntries(
     Object.entries(request).filter(
       ([key, value]) =>

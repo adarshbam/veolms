@@ -86,6 +86,7 @@ import {
   clockSpan,
   dayName,
   liveStateOf,
+  withRoomState,
   type LiveState,
 } from "./liveTimes";
 import { MeetingChangeForm, useMeetingChange } from "./MeetingChangeForm";
@@ -186,21 +187,7 @@ function stateOf(meeting: Meeting, now: number): LiveState {
   return liveStateOf(
     {
       status: meeting.workshop.status,
-      session: session
-        ? {
-            startsAt: session.startsAt,
-            endsAt: session.endsAt,
-            delivery: session.delivery,
-            state:
-              session.liveState === "live" || session.liveState === "ended"
-                ? session.liveState
-                : workshopSessionState(
-                    session.startsAt,
-                    session.endsAt,
-                    new Date(now),
-                  ),
-          }
-        : null,
+      session: session ? withRoomState(session, now) : null,
     },
     now,
   );

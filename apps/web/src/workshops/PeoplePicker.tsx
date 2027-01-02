@@ -74,112 +74,115 @@ export function PeoplePicker({
 
   return (
     <>
-      <label className={`${taskFieldClasses} flex items-center gap-2.5`}>
-        <MagnifyingGlass
-          size={16}
-          aria-hidden="true"
-          className="shrink-0 text-(--muted)"
-        />
-        <input
-          type="search"
-          maxLength={WORKSHOP_SEARCH_MAX}
-          autoFocus
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            // Enter adds the first one found.
-            if (event.key !== "Enter") return;
-            event.preventDefault();
-            const [first] = search === query.trim() ? found : [];
-            if (!first) return;
-            add(first);
-            setQuery("");
-          }}
-          placeholder="Name or email"
-          aria-label="Find people by name or email"
-          autoComplete="off"
-          className="native-search-clear-hidden h-10 min-w-0 flex-1 border-0 bg-transparent p-0 text-base! text-(--text) outline-none placeholder:text-(--muted) min-[781px]:text-sm!"
-        />
-      </label>
-      <div
-        role="group"
-        aria-label="People"
-        className="-mx-1.5 max-h-52 min-h-11 shrink-0 overflow-y-auto overscroll-contain"
-      >
-        {rows.map((person) => (
-          <label
-            key={person.userId}
-            htmlFor={`${id}-${person.userId}`}
-            className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-1.5 py-1 hover:bg-(--hover)"
-          >
-            <input
-              id={`${id}-${person.userId}`}
-              type="checkbox"
-              checked={isPicked(person.userId)}
-              onChange={() =>
-                isPicked(person.userId)
-                  ? setPicked((current) =>
-                      current.filter((one) => one.userId !== person.userId),
-                    )
-                  : add(person)
-              }
-              className="size-4.5 shrink-0 cursor-pointer accent-(--accent)"
-            />
-            <StudentAvatar
-              name={person.name}
-              src={person.avatarUrl}
-              size={28}
-            />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-semibold text-(--text)">
-                {person.name}
-              </span>
-              {person.email ? (
-                <span className="block truncate text-xs text-(--muted)">
-                  {person.email}
-                </span>
-              ) : null}
-            </span>
-          </label>
-        ))}
-        {rows.length === 0 ? (
-          <p className="m-0 px-1.5 py-3 text-sm text-(--muted)" role="status">
-            {!searching
-              ? "Type at least two letters of a name or an email."
-              : results.isError
-                ? "The people could not be loaded. Try again."
-                : results.isPending || search !== query.trim()
-                  ? "Searching…"
-                  : "Nobody found."}
-          </p>
-        ) : null}
-      </div>
-      {firstNotify ? (
-        <div className="grid gap-1">
-          {(
-            [
-              ["Add to their calendar", notify === "calendar", "calendar"],
-              ["Send an email", notify !== "app", "email"],
-            ] as const
-          ).map(([label, on, value]) => (
-            <div
-              key={label}
-              className="flex min-h-10 items-center justify-between gap-3 text-sm font-semibold text-(--text)"
+      {/* What was sent is fixed: no more changes until the answer is there. */}
+      <fieldset disabled={busy} className="contents">
+        <label className={`${taskFieldClasses} flex items-center gap-2.5`}>
+          <MagnifyingGlass
+            size={16}
+            aria-hidden="true"
+            className="shrink-0 text-(--muted)"
+          />
+          <input
+            type="search"
+            maxLength={WORKSHOP_SEARCH_MAX}
+            autoFocus
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              // Enter adds the first one found.
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              const [first] = search === query.trim() ? found : [];
+              if (!first) return;
+              add(first);
+              setQuery("");
+            }}
+            placeholder="Name or email"
+            aria-label="Find people by name or email"
+            autoComplete="off"
+            className="native-search-clear-hidden h-10 min-w-0 flex-1 border-0 bg-transparent p-0 text-base! text-(--text) outline-none placeholder:text-(--muted) min-[781px]:text-sm!"
+          />
+        </label>
+        <div
+          role="group"
+          aria-label="People"
+          className="-mx-1.5 max-h-52 min-h-11 shrink-0 overflow-y-auto overscroll-contain"
+        >
+          {rows.map((person) => (
+            <label
+              key={person.userId}
+              htmlFor={`${id}-${person.userId}`}
+              className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-1.5 py-1 hover:bg-(--hover)"
             >
-              {label}
-              <ToggleSwitch
-                checked={on}
-                label={label}
-                onChange={(next) =>
-                  setNotify(
-                    next ? value : value === "calendar" ? "email" : "app",
-                  )
+              <input
+                id={`${id}-${person.userId}`}
+                type="checkbox"
+                checked={isPicked(person.userId)}
+                onChange={() =>
+                  isPicked(person.userId)
+                    ? setPicked((current) =>
+                        current.filter((one) => one.userId !== person.userId),
+                      )
+                    : add(person)
                 }
+                className="size-4.5 shrink-0 cursor-pointer accent-(--accent)"
               />
-            </div>
+              <StudentAvatar
+                name={person.name}
+                src={person.avatarUrl}
+                size={28}
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold text-(--text)">
+                  {person.name}
+                </span>
+                {person.email ? (
+                  <span className="block truncate text-xs text-(--muted)">
+                    {person.email}
+                  </span>
+                ) : null}
+              </span>
+            </label>
           ))}
+          {rows.length === 0 ? (
+            <p className="m-0 px-1.5 py-3 text-sm text-(--muted)" role="status">
+              {!searching
+                ? "Type at least two letters of a name or an email."
+                : results.isError
+                  ? "The people could not be loaded. Try again."
+                  : results.isPending || search !== query.trim()
+                    ? "Searching…"
+                    : "Nobody found."}
+            </p>
+          ) : null}
         </div>
-      ) : null}
+        {firstNotify ? (
+          <div className="grid gap-1">
+            {(
+              [
+                ["Add to their calendar", notify === "calendar", "calendar"],
+                ["Send an email", notify !== "app", "email"],
+              ] as const
+            ).map(([label, on, value]) => (
+              <div
+                key={label}
+                className="flex min-h-10 items-center justify-between gap-3 text-sm font-semibold text-(--text)"
+              >
+                {label}
+                <ToggleSwitch
+                  checked={on}
+                  label={label}
+                  onChange={(next) =>
+                    setNotify(
+                      next ? value : value === "calendar" ? "email" : "app",
+                    )
+                  }
+                />
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </fieldset>
       {error ? (
         <p role="alert" className="m-0 text-xs text-rose-500">
           {error}

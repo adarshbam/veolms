@@ -2,6 +2,7 @@ import {
   isOpenEndedSession,
   workshopSessionState,
   type WorkshopTimelineItem,
+  type WorkshopSessionAdmin,
   type WorkshopTimelineState,
 } from "@veolms/contracts";
 
@@ -14,6 +15,24 @@ type Timed<Of = Session> = Pick<WorkshopTimelineItem, "status"> & {
 };
 /** What tells whether a session runs. */
 type Clocked = Pick<Session, "state" | "delivery" | "startsAt" | "endsAt">;
+
+/**
+ * The staff answer's `state` only follows the clock. Our own room counts first:
+ * it may run past its planned end, or be over before it.
+ */
+export function withRoomState(
+  session: WorkshopSessionAdmin,
+  now: number,
+): WorkshopSessionAdmin {
+  const { delivery, liveState, startsAt, endsAt } = session;
+  return {
+    ...session,
+    state:
+      delivery === "live" && (liveState === "live" || liveState === "ended")
+        ? liveState
+        : workshopSessionState(startsAt, endsAt, new Date(now)),
+  };
+}
 
 /** Its session still to come or running; the server's word that a room is on or over counts. */
 export function sessionAhead<Of extends Clocked>(
