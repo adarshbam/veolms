@@ -47,16 +47,15 @@ html[data-app-hydrated="false"] .learning-workspace__main {
   transition: none;
 }
 
-/* The column is looked for exactly where it is, two levels down (inside the
-   pane that clips it), not anywhere under the lesson: asked the wide way,
-   the browser goes through every lesson in the course content to answer,
-   each time the grid is re-styled, which a drag of the pane's edge does on
-   every frame. */
+/* Whether the course content is shown is read from the grid's own class
+   (`is-curriculum-shown`, written by LearningWorkspace from the same state
+   as the column's `is-shown`), not looked up in the column with `:has()`.
+   A `:has()` here marks the grid as depending on what is inside it, and the
+   grid holds the lesson and its comments: the browser then re-styled more
+   than a hundred elements of the page for every comment added or removed.
+   The second class keeps the weight the `:has()` form had in the cascade. */
 @media (min-width: 1081px) {
-  .learning-workspace__main:has(
-    > :where(.learning-workspace__curriculum-clip)
-      > .learning-workspace__curriculum-column.is-shown
-  ) {
+  .learning-workspace__main.is-curriculum-shown:not(.is-curriculum-collapsed) {
     --learning-scrollbar-separator-width: 12px;
     --learning-scrollbar-edge-bleed: 1px;
     --learning-lesson-edge-extension: var(--learning-scrollbar-separator-width);
@@ -66,9 +65,8 @@ html[data-app-hydrated="false"] .learning-workspace__main {
   :root[data-lesson-page-scrollbar="visible"]:not([data-hide-scrollbars="true"])
     .courses-main-frame:has(+ .floating-scrollbar--learning-page.is-visible)
     > .courses-main--learning
-    .learning-workspace__main:has(
-      > :where(.learning-workspace__curriculum-clip)
-        > .learning-workspace__curriculum-column.is-shown
+    .learning-workspace__main.is-curriculum-shown:not(
+      .is-curriculum-collapsed
     ) {
     --learning-lesson-edge-extension: calc(
       var(--learning-scrollbar-separator-width) +
@@ -76,10 +74,7 @@ html[data-app-hydrated="false"] .learning-workspace__main {
     );
   }
 
-  .learning-workspace__main:has(
-      > :where(.learning-workspace__curriculum-clip)
-        > .learning-workspace__curriculum-column.is-shown
-    )
+  .learning-workspace__main.is-curriculum-shown:not(.is-curriculum-collapsed)
     > .learning-workspace__lesson-column {
     width: calc(100% + var(--learning-lesson-edge-extension));
   }

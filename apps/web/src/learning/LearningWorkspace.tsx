@@ -934,7 +934,7 @@ export function LearningWorkspace({
         data-learning-split-lesson=""
         data-split-frame-sized=""
         data-learning-quiz-active={stageCoversPlayer ? "true" : undefined}
-        className={`learning-workspace__main ${curriculumCollapsed ? "is-curriculum-collapsed" : ""}`}
+        className={`learning-workspace__main ${curriculumCollapsed ? "is-curriculum-collapsed" : "is-curriculum-shown"}`}
       >
         {/* On a phone the page itself stays put and this column is what
             scrolls: the video, title, description and comments go up
