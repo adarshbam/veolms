@@ -98,3 +98,38 @@ test("an own Privacy page without the WhatsApp sentence gets it to copy, and no 
     await reset(page);
   }
 });
+
+test("the hint goes by what the page shows: a link in the sentence counts, a comment does not", async ({
+  page,
+  academy,
+}) => {
+  await academy.signInAsAdmin();
+  const hint = page.getByRole("note").filter({
+    hasText: "One sentence is missing in your text",
+  });
+  await reset(page);
+  try {
+    await save(page, "privacy", OWN_TEXT);
+    await open(page, /Privacy/u);
+    const sentence = (
+      await hint.getByText(/^If you had stopped/u).innerText()
+    ).trim();
+
+    const linked = sentence.replace(
+      "WhatsApp offers",
+      '[WhatsApp offers](/settings/notifications "Your settings")',
+    );
+    expect(linked).not.toBe(sentence);
+    await save(page, "privacy", `${OWN_TEXT}\n\n${linked}`);
+    await open(page, /Privacy/u);
+    await expect(page.getByText(/Showing the text saved here/u)).toBeVisible();
+    await expect(hint).toHaveCount(0);
+
+    await save(page, "privacy", `${OWN_TEXT}\n\n<!-- ${sentence} -->`);
+    await open(page, /Privacy/u);
+    await expect(page.getByText(/Showing the text saved here/u)).toBeVisible();
+    await expect(hint).toBeVisible();
+  } finally {
+    await reset(page);
+  }
+});

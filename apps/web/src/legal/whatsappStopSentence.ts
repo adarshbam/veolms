@@ -13,7 +13,16 @@ const plain = (text: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-/** Whether a page's Markdown has the sentence, however it is wrapped. */
+/**
+ * Whether a page's Markdown shows the sentence, however it is wrapped. A
+ * comment is not shown, and the address of a link is not part of the words.
+ * shortcut: two patterns, not the rendered page, so comment marks shown as
+ * code or a link written another way can give a hint too many or too few;
+ * render the Markdown here if that ever misleads someone.
+ */
 export function hasWhatsAppStopSentence(markdown: string): boolean {
-  return plain(markdown).includes(plain(WHATSAPP_STOP_KEPT_SENTENCE));
+  const shown = markdown
+    .replace(/<!--(?:(?!<!--)[^])*?-->/g, " ")
+    .replace(/\]\([^()\s]*(?: "[^"\n]*")?\)/g, " ");
+  return plain(shown).includes(plain(WHATSAPP_STOP_KEPT_SENTENCE));
 }
