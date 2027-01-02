@@ -96,16 +96,26 @@ export function couponCalendarDaysLeft(value: string | Date) {
   );
 }
 
+// Made once: making one costs far more than using it, and a list row asks
+// for three dates at every render.
+const couponDayFormat = new Intl.DateTimeFormat("en-IN", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
+const couponDayTimeFormat = new Intl.DateTimeFormat("en-IN", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
 /** "20 Dec 2026, 05:30 am", or the day alone. */
 export function formatCouponDate(value: string | Date, includeTime = false) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat("en-IN", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    ...(includeTime ? { hour: "2-digit", minute: "2-digit" } : {}),
-  }).format(date);
+  return (includeTime ? couponDayTimeFormat : couponDayFormat).format(date);
 }
 
 export function toCouponMoneyPayload(input: {
