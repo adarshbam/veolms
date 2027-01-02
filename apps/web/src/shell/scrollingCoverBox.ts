@@ -31,7 +31,9 @@ export interface ScrollingCoverBox {
  * the very top, the cover travels with it: still over the page, never past
  * its end.
  */
-export function scrollingCoverBox(input: ScrollingCoverInput): ScrollingCoverBox {
+export function scrollingCoverBox(
+  input: ScrollingCoverInput,
+): ScrollingCoverBox {
   return {
     top: input.scrollerTop - input.anchorTop,
     left: input.scrollerLeft - input.anchorLeft,

@@ -13,7 +13,11 @@ const scroller = {
 
 await test("the cover is exactly what the scroller shows", () => {
   // The anchor lies inside 22px of top padding and 25px at the side.
-  const box = scrollingCoverBox({ ...scroller, anchorTop: 42, anchorLeft: 325 });
+  const box = scrollingCoverBox({
+    ...scroller,
+    anchorTop: 42,
+    anchorLeft: 325,
+  });
   assert.deepEqual(box, { top: -22, left: -25, width: 1000, height: 600 });
   // On the screen: from the scroller's own corner, and no taller than it.
   assert.equal(42 + box.top, scroller.scrollerTop);
@@ -21,7 +25,11 @@ await test("the cover is exactly what the scroller shows", () => {
 });
 
 await test("an anchor at the scroller's very edge needs no shift", () => {
-  const box = scrollingCoverBox({ ...scroller, anchorTop: 20, anchorLeft: 300 });
+  const box = scrollingCoverBox({
+    ...scroller,
+    anchorTop: 20,
+    anchorLeft: 300,
+  });
   assert.deepEqual(box, { top: 0, left: 0, width: 1000, height: 600 });
 });
 
