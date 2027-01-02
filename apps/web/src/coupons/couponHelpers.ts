@@ -96,26 +96,42 @@ export function couponCalendarDaysLeft(value: string | Date) {
   );
 }
 
-// Made once: making one costs far more than using it, and a list row asks
-// for three dates at every render.
-const couponDayFormat = new Intl.DateTimeFormat("en-IN", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
-const couponDayTimeFormat = new Intl.DateTimeFormat("en-IN", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
+// Made once and kept: making one costs far more than using it, and a list
+// row asks for three dates at every render. A formatter keeps the time
+// zone the device had when it was made, so both are made anew once the
+// page has been out of sight: a device changes its zone while one travels
+// with it, not while one reads the list.
+let couponDateFormats: {
+  day: Intl.DateTimeFormat;
+  dayTime: Intl.DateTimeFormat;
+} | null = null;
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") couponDateFormats = null;
+  });
+}
 
 /** "20 Dec 2026, 05:30 am", or the day alone. */
 export function formatCouponDate(value: string | Date, includeTime = false) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return (includeTime ? couponDayTimeFormat : couponDayFormat).format(date);
+  couponDateFormats ??= {
+    day: new Intl.DateTimeFormat("en-IN", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }),
+    dayTime: new Intl.DateTimeFormat("en-IN", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+  };
+  return (
+    includeTime ? couponDateFormats.dayTime : couponDateFormats.day
+  ).format(date);
 }
 
 export function toCouponMoneyPayload(input: {
