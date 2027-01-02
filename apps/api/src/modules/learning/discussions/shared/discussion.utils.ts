@@ -29,13 +29,94 @@ export interface DiscussionListCursor {
 }
 
 /**
- * Underscore emphasis, "_so_" or "__so__". As in Markdown, underscores inside
- * a word are part of it (`my_file_name`), and here so are those of a username
- * ("@john_doe", "@_john_"): without them it names nobody, or someone else.
- * The length is bounded so that a post of unclosed underscores stays quick.
+ * Underscore emphasis, "_so_" or "__so__", becomes "so". As in Markdown,
+ * underscores inside a word are part of it (`my_file_name`), and here so are
+ * those of a username ("@john_doe", "@_john_"): without them it names nobody,
+ * or someone else.
+ *
+ * A mark is one or two underscores standing alone. It opens after anything
+ * but a letter, a digit or "@" and before a character that is no space; it
+ * closes after such a character and before anything but a letter or a digit.
+ * The words are the shortest that end at a closing mark of the same length,
+ * on one line and at most 1,001 characters long (an emoji counts as one).
+ *
+ * Read in one pass: a pattern looked 1,000 characters ahead again for every
+ * mark that is never closed, a quarter of a second for a long post of them.
  */
-const UNDERSCORE_EMPHASIS =
-  /(?<![\p{L}\p{N}_@])(__|_)(?=[^\s_])([^\n]{0,1000}?[^\s_])\1(?![\p{L}\p{N}_])/gu;
+export function withoutUnderscoreEmphasis(text: string): string {
+  if (!text.includes("_")) return text;
+  const opens: { at: number; size: 1 | 2 }[] = [];
+  const closes: [number[], number[]] = [[], []];
+  for (let at = text.indexOf("_"); at !== -1; at = text.indexOf("_", at)) {
+    let end = at + 1;
+    while (text[end] === "_") end++;
+    const size = end - at;
+    if (size === 1 || size === 2) {
+      const after = text.slice(end, end + 2);
+      if (
+        after &&
+        !/^[\s_]/u.test(after) &&
+        !/[\p{L}\p{N}_@]$/u.test(text.slice(Math.max(0, at - 2), at))
+      ) {
+        opens.push({ at, size });
+      }
+      if (
+        at > 0 &&
+        !/\s/u.test(text[at - 1]!) &&
+        !/^[\p{L}\p{N}_]/u.test(after)
+      ) {
+        closes[size - 1]!.push(at);
+      }
+    }
+    at = end;
+  }
+
+  // How many two-part characters (emoji) end before each place; made once,
+  // and only for a text with words long enough to need the count.
+  let pairs: Int32Array | null = null;
+  const pairsBefore = (index: number) => {
+    if (!pairs) {
+      pairs = new Int32Array(text.length + 1);
+      for (let i = 1; i < text.length; i++) {
+        const isPair =
+          (text.charCodeAt(i) & 0xfc00) === 0xdc00 &&
+          (text.charCodeAt(i - 1) & 0xfc00) === 0xd800;
+        pairs[i + 1] = pairs[i]! + (isPair ? 1 : 0);
+      }
+    }
+    return pairs[index]!;
+  };
+
+  let kept = "";
+  let done = 0;
+  let lineEnd = -1;
+  const next = [0, 0];
+  for (const { at, size } of opens) {
+    if (at < done) continue;
+    const words = at + size;
+    const ends = closes[size - 1]!;
+    let n = next[size - 1]!;
+    while (n < ends.length && ends[n]! <= words) n++;
+    next[size - 1] = n;
+    if (n === ends.length) continue;
+    const close = ends[n]!;
+    if (lineEnd < words) {
+      lineEnd = text.indexOf("\n", words);
+      if (lineEnd === -1) lineEnd = text.length;
+    }
+    if (close > lineEnd) continue;
+    // Counted as the pattern did: an emoji is one character, not two.
+    if (
+      close - words > 1001 &&
+      close - words - (pairsBefore(close) - pairsBefore(words)) > 1001
+    ) {
+      continue;
+    }
+    kept += text.slice(done, at) + text.slice(words, close);
+    done = close + size;
+  }
+  return kept + text.slice(done);
+}
 
 /**
  * `[label](target)` becomes `label`, for each `opening` ("[label](") whose
@@ -70,13 +151,13 @@ export function extractPlainText(content: string): string {
   // over and over.
   const tagless = content.replace(/<[^<>]*>/g, " ");
   const pictureless = keepLabels(tagless, /!\[([^[\]]*)\]\(/g);
-  return keepLabels(pictureless, /\[([^[\]]+)\]\(/g)
+  const starless = keepLabels(pictureless, /\[([^[\]]+)\]\(/g)
     .replace(/^#{1,6}\s+/gm, "")
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/`([^`]+)`/g, "$1")
     .replace(/\*\*(.*?)\*\*/g, "$1")
-    .replace(/\*(.*?)\*/g, "$1")
-    .replace(UNDERSCORE_EMPHASIS, "$2")
+    .replace(/\*(.*?)\*/g, "$1");
+  return withoutUnderscoreEmphasis(starless)
     .replace(/^>\s+/gm, "")
     .replace(/\s+/g, " ")
     .trim();
