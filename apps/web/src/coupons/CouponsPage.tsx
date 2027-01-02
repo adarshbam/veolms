@@ -26,6 +26,7 @@ import { CouponForm, couponOpening } from "./CouponForm";
 import { useCompactList } from "./useCompactList";
 import { couponLinkPath, useCouponsFilter } from "./useCouponsFilter";
 import { CopyShortLinkButton } from "../page-links/CopyShortLinkButton";
+import { useStableHandlers } from "../learning/discussion/useStableHandlers";
 
 export interface CouponsPageProps {
   /** The coupon open in the panel, "create" for a new one; none when closed. */
@@ -71,11 +72,16 @@ export function CouponsPage({
 
   const setActive = useSetCouponActive();
   const pendingStatus = usePendingCouponStatus();
-  // A switch shows what was pressed at once, not what was last read.
-  const shownCoupons = coupons.map((coupon) => {
-    const isActive = pendingStatus.get(coupon.id);
-    return isActive === undefined ? coupon : { ...coupon, isActive };
-  });
+  // A switch shows what was pressed at once, not what was last read. Every
+  // other coupon stays the object it was, and with no switch being saved the
+  // list does too: a row is drawn again only for a coupon that is a new object.
+  const shownCoupons =
+    pendingStatus.size === 0
+      ? coupons
+      : coupons.map((coupon) => {
+          const isActive = pendingStatus.get(coupon.id);
+          return isActive === undefined ? coupon : { ...coupon, isActive };
+        });
 
   usePageSearchShortcut("coupons-search-input");
 
@@ -129,6 +135,17 @@ export function CouponsPage({
       setNotice?.(getApiError(err).message);
     }
   };
+
+  // What a row is given to call: the same functions at every render, which
+  // call what is written here now. Written anew each time, they would have
+  // every row drawn again whenever this page renders.
+  const rowHandlers = useStableHandlers({
+    onEditCoupon: managesCoupons
+      ? (coupon: CouponListItem) => showCoupon(coupon.id)
+      : undefined,
+    onToggleStatus: managesCoupons ? handleToggleStatus : undefined,
+    setNotice,
+  });
 
   if (!isAuthReady) {
     return (
@@ -227,12 +244,8 @@ export function CouponsPage({
             isFetchNextPageError={isFetchNextPageError}
             fetchNextPage={fetchNextPage}
             openCouponId={openCoupon}
-            onEditCoupon={
-              managesCoupons ? (coupon) => showCoupon(coupon.id) : undefined
-            }
-            onToggleStatus={managesCoupons ? handleToggleStatus : undefined}
+            {...rowHandlers}
             onCreateNew={managesCoupons ? handleOpenCreate : undefined}
-            setNotice={setNotice}
           />
         )}
       </section>
