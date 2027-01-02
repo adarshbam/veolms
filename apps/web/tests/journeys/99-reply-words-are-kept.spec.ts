@@ -198,3 +198,28 @@ test("words written while a reply is being sent stay in the box", async ({
   await expect(replies).toContainText("Something else");
   await expect(box).not.toContainText("Something else");
 });
+
+test("a reply begun with a space keeps its box and every letter", async ({
+  page,
+  academy,
+}) => {
+  await commentWithReply(page, academy);
+  await page.goto("/discussions/all");
+  await page.getByText("A question").first().click({ timeout: 60_000 });
+  const box = page.getByRole("textbox", { name: /^Reply to/u });
+  await box.click();
+  await expect(box).toHaveAttribute("contenteditable", "true");
+  await expect(box).toBeFocused();
+  const writtenIn = await box.elementHandle();
+
+  await page.keyboard.type(" ");
+  // Long enough for a new box to have taken its place: letters typed while
+  // it does are lost.
+  await page.waitForTimeout(500);
+  expect(
+    await writtenIn?.evaluate((element) => element.isConnected),
+    "the box written in is still the one on the page",
+  ).toBe(true);
+  await page.keyboard.type("and some more");
+  await expect(box).toHaveText("and some more");
+});

@@ -185,15 +185,18 @@ export function ThreadReplyComposer({
   useEffect(
     () =>
       subscribeKept(() => {
-        const returned = keptReply(storageKey);
-        if (!returned || hasDiscussionDraftContent(draftRef.current)) return;
+        if (hasDiscussionDraftContent(draftRef.current)) return;
+        // Not the space or list mark this box itself has just kept: a new
+        // editor for that would lose the letters typed meanwhile.
+        const returned = createDiscussionDraft(keptReply(storageKey) ?? "");
+        if (!hasDiscussionDraftContent(returned)) return;
         if (replyAttachmentsRef.current.length > 0) {
           // Taken from the box first: each write calls this listener again.
           writeKept(storageKey, null);
-          writeKept(waitingKey, returned);
+          writeKept(waitingKey, returned.markdown);
           return;
         }
-        draftRef.current = createDiscussionDraft(returned);
+        draftRef.current = returned;
         setDraft(draftRef.current);
         setDraftRestoreToken((current) => current + 1);
       }),
