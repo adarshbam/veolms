@@ -27,7 +27,10 @@ test("the small player closed right after minimizing stays closed", async ({
   // Opened from the course's page, so that minimizing steps back to it.
   await openCoursePage(page, course);
   await page.getByRole("button", { name: "Start Learning" }).first().click();
-  // Open and loaded, playing or not: minimizing needs no more than that.
+  // The video starts by itself and hides the buttons at once. Paused, it
+  // keeps them.
+  await expectVideoToPlay(page, 1);
+  await pauseVideo(page);
   await expect(
     page.getByRole("button", { name: /elapsed of 0:12/u }),
   ).toBeVisible();
