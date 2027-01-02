@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { orderFilterModeSchema } from "./commerce/order-filters.ts";
+
 /**
  * Workshops: live sessions on Zoom, Google Meet, YouTube Live or any link
  * the host pastes. The platform owns the page, registration, reminders,
@@ -260,9 +262,12 @@ export const workshopAdminListItemSchema = z.strictObject({
 });
 export type WorkshopAdminListItem = z.infer<typeof workshopAdminListItemSchema>;
 
+/** The longest search on Live, for workshops, meetings and people. */
+export const WORKSHOP_SEARCH_MAX = 120;
+
 export const workshopAdminListQuerySchema = z.strictObject({
   tab: workshopAdminTabSchema.default("upcoming"),
-  search: z.string().trim().min(1).max(120).optional(),
+  search: z.string().trim().min(1).max(WORKSHOP_SEARCH_MAX).optional(),
 });
 export type WorkshopAdminListQuery = z.output<
   typeof workshopAdminListQuerySchema
@@ -282,6 +287,102 @@ export type WorkshopAdminListResponse = z.infer<
   typeof workshopAdminListResponseSchema
 >;
 
+/**
+ * Where a meeting or workshop stands on the staff Live page: its running or
+ * next session's state, or that of the whole when it is a draft, over or
+ * cancelled. A published one without a day is "upcoming".
+ */
+export const workshopTimelineStates = [
+  "live",
+  "soon",
+  "upcoming",
+  "draft",
+  "ended",
+  "cancelled",
+] as const;
+export const workshopTimelineStateSchema = z.enum(workshopTimelineStates);
+export type WorkshopTimelineState = z.infer<typeof workshopTimelineStateSchema>;
+
+export const WORKSHOP_TIMELINE_PAGE_SIZE = 50;
+
+/**
+ * One kind at a time, by time: what runs, what comes (drafts too), what has no
+ * day, soonest first; then what is over or cancelled, newest first. A
+ * cancelled meeting is in no list.
+ */
+export const workshopTimelineQuerySchema = z.strictObject({
+  kind: workshopKindSchema,
+  /** In the title, the host's name or the course's title. */
+  search: z.string().trim().min(1).max(WORKSHOP_SEARCH_MAX).optional(),
+  /** Several with a comma between: "live,draft". */
+  status: z
+    .string()
+    .trim()
+    .transform((value) => value.split(",").filter(Boolean))
+    .pipe(
+      z.array(workshopTimelineStateSchema).max(workshopTimelineStates.length),
+    )
+    .optional(),
+  statusMode: orderFilterModeSchema.optional(),
+  offset: z.coerce.number().int().min(0).max(100_000).default(0),
+});
+export type WorkshopTimelineQuery = z.output<
+  typeof workshopTimelineQuerySchema
+>;
+
+export const workshopTimelineItemSchema = workshopAdminListItemSchema
+  .omit({
+    nextSessionAt: true,
+    nextSessionId: true,
+    lastSessionEndsAt: true,
+    live: true,
+  })
+  .extend({
+    /** The running or next session; when all are over, the last. Null: no day. */
+    session: z
+      .strictObject({
+        id: z.uuid(),
+        startsAt: z.iso.datetime(),
+        endsAt: z.iso.datetime(),
+        delivery: workshopSessionDeliverySchema,
+        state: workshopSessionStateSchema,
+      })
+      .nullable(),
+  });
+export type WorkshopTimelineItem = z.infer<typeof workshopTimelineItemSchema>;
+
+export const workshopTimelineResponseSchema = z.strictObject({
+  items: z.array(workshopTimelineItemSchema),
+  /** Where the next page starts; null when this was the last. */
+  nextOffset: z.number().int().positive().nullable(),
+  /** How many match the search and the status. */
+  total: z.number().int().nonnegative(),
+  /** How many of each kind stand where, whatever is searched or chosen. */
+  counts: z.record(
+    workshopKindSchema,
+    z.record(workshopTimelineStateSchema, z.number().int().nonnegative()),
+  ),
+});
+export type WorkshopTimelineResponse = z.infer<
+  typeof workshopTimelineResponseSchema
+>;
+
+/**
+ * In paise: free, or from one rupee to ₹5,00,000. The highest is our own
+ * choice, the same as the highest voluntary contribution.
+ */
+export const WORKSHOP_MIN_PRICE_MINOR = 100;
+export const WORKSHOP_MAX_PRICE_MINOR = 50_000_000;
+export const WORKSHOP_MAX_SEATS = 100_000;
+const workshopPriceSchema = z
+  .number()
+  .int()
+  .nonnegative()
+  .max(WORKSHOP_MAX_PRICE_MINOR)
+  .refine((price) => price === 0 || price >= WORKSHOP_MIN_PRICE_MINOR, {
+    message: "The lowest price is 1.",
+  });
+
 export const createWorkshopRequestSchema = z.strictObject({
   title: z.string().trim().min(3).max(160),
   /** Derived from the title when left out. */
@@ -293,13 +394,40 @@ export const createWorkshopRequestSchema = z.strictObject({
   /** A team member; the creator when left out. */
   hostUserId: z.uuid().optional(),
   courseId: z.uuid().nullable().optional(),
-  priceMinor: z.number().int().nonnegative().nullable().optional(),
+  priceMinor: workshopPriceSchema.nullable().optional(),
   currency: z.string().length(3).optional(),
-  capacity: z.number().int().positive().max(100_000).nullable().optional(),
+  capacity: z
+    .number()
+    .int()
+    .positive()
+    .max(WORKSHOP_MAX_SEATS)
+    .nullable()
+    .optional(),
   resources: z.array(workshopResourceSchema).max(20).optional(),
   sessions: z.array(workshopSessionInputSchema).max(30).optional(),
 });
 export type CreateWorkshopRequest = z.infer<typeof createWorkshopRequestSchema>;
+
+/** What staff set of each session; whatever else was read is left out. */
+export const workshopSessionsReadSchema = z
+  .array(
+    z.object(
+      workshopSessionAdminSchema.pick({
+        id: true,
+        title: true,
+        startsAt: true,
+        endsAt: true,
+        timeZone: true,
+        joinUrl: true,
+        passcode: true,
+        delivery: true,
+        liveSeatCap: true,
+        liveStreamMode: true,
+        liveRecord: true,
+      }).shape,
+    ),
+  )
+  .max(30);
 
 export const updateWorkshopRequestSchema = z.strictObject({
   title: z.string().trim().min(3).max(160).optional(),
@@ -310,15 +438,26 @@ export const updateWorkshopRequestSchema = z.strictObject({
   coverUrl: z.url().max(2048).nullable().optional(),
   hostUserId: z.uuid().optional(),
   courseId: z.uuid().nullable().optional(),
-  priceMinor: z.number().int().nonnegative().nullable().optional(),
+  priceMinor: workshopPriceSchema.nullable().optional(),
   currency: z.string().length(3).optional(),
-  capacity: z.number().int().positive().max(100_000).nullable().optional(),
+  capacity: z
+    .number()
+    .int()
+    .positive()
+    .max(WORKSHOP_MAX_SEATS)
+    .nullable()
+    .optional(),
   resources: z.array(workshopResourceSchema).max(20).optional(),
   /**
    * The whole set of sessions: ones with an `id` are updated, ones without
    * are added, and sessions missing from the list are removed.
    */
   sessions: z.array(workshopSessionInputSchema).max(30).optional(),
+  /**
+   * The sessions as the form read them. No longer the same: someone else
+   * changed them, and nothing is saved.
+   */
+  sessionsBefore: workshopSessionsReadSchema.optional(),
 });
 export type UpdateWorkshopRequest = z.infer<typeof updateWorkshopRequestSchema>;
 
@@ -543,6 +682,9 @@ export const workshopRegistrantSourceSchema = z.enum([
   "admin",
   "course",
 ]);
+export type WorkshopRegistrantSource = z.infer<
+  typeof workshopRegistrantSourceSchema
+>;
 
 export const workshopRegistrantSchema = z.strictObject({
   registrationId: z.uuid(),
@@ -566,6 +708,14 @@ export const workshopRegistrantsResponseSchema = z.strictObject({
   items: z.array(workshopRegistrantSchema),
   /** All matching rows, for the pager (equal to items.length when not paged). */
   total: z.number().int().nonnegative(),
+  /**
+   * How many came in each way. The search counts, the chosen ways do not: a
+   * person sees what else there is.
+   */
+  sources: z.record(
+    workshopRegistrantSourceSchema,
+    z.number().int().nonnegative(),
+  ),
 });
 export type WorkshopRegistrantsResponse = z.infer<
   typeof workshopRegistrantsResponseSchema
@@ -707,7 +857,15 @@ export type WorkshopCourseSectionsResponse = z.infer<
 
 export const workshopRegistrantsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
-  search: z.string().trim().min(1).max(120).optional(),
+  search: z.string().trim().min(1).max(WORKSHOP_SEARCH_MAX).optional(),
+  /** How they came in, several with a comma between: "order,admin". */
+  source: z
+    .string()
+    .trim()
+    .transform((value) => value.split(",").filter(Boolean))
+    .pipe(z.array(workshopRegistrantSourceSchema).max(4))
+    .optional(),
+  sourceMode: orderFilterModeSchema.optional(),
 });
 export type WorkshopRegistrantsQuery = z.output<
   typeof workshopRegistrantsQuerySchema
