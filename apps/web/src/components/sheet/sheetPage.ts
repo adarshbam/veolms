@@ -235,7 +235,10 @@ export function coverBehind(
   let timer = 0;
   const look = () => {
     timer = 0;
-    behind.toggleAttribute(BEHIND, isCovered());
+    behind.toggleAttribute(
+      BEHIND,
+      !sheet.hasAttribute("data-swiping") && isCovered(),
+    );
   };
   const show = () => {
     behind.removeAttribute(BEHIND);
@@ -262,10 +265,27 @@ export function coverBehind(
         });
   resize?.observe(behind);
   resize?.observe(sheet);
+  // The sheet can be moved by more than its own motion: the Lessons
+  // sheet's header drags it by writing the swipe's offset on it
+  // (useLessonDrawerHeroControl). Whatever is written on the sheet itself
+  // is heard before the next frame is drawn, and a move that ends in a
+  // transition is looked at again once that has ended.
+  const moved =
+    typeof MutationObserver === "undefined" ? null : new MutationObserver(show);
+  moved?.observe(sheet, {
+    attributes: true,
+    attributeFilter: ["style", "data-swiping"],
+  });
+  const onTransitionEnd = ({ target }: Event) => {
+    if (target === sheet) show();
+  };
+  sheet.addEventListener("transitionend", onTransitionEnd);
   return () => {
     window.clearTimeout(timer);
     document.removeEventListener("scroll", onScroll, { capture: true });
     resize?.disconnect();
+    moved?.disconnect();
+    sheet.removeEventListener("transitionend", onTransitionEnd);
     behind.removeAttribute(BEHIND);
   };
 }
