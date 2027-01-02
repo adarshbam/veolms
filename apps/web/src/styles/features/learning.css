@@ -104,6 +104,18 @@ html[data-app-hydrated="false"] .learning-workspace__main {
   flex-direction: column;
 }
 
+/* Under the phone's Lessons sheet at rest (sheetPage.ts, coverBehind) the
+   lesson is not drawn: the browser built its layers anew, comments and all,
+   whenever the list in the sheet changed (21 frames a second on a slow
+   phone, 25 with the lesson clipped away). The clip is on the lesson
+   itself, which is drawn as a layer of its own (its transform): on the box
+   around it the browser went on drawing it. The lesson keeps its place and
+   its size, so nothing that measures it sees a change. */
+.learning-workspace__lesson-content-clip[data-behind-sheet]
+  > .learning-workspace__lesson-content {
+  clip-path: inset(100%);
+}
+
 @media (min-width: 641px) {
   /* While the video is minimized, the lesson beside and under it shrinks
      along with it as one sheet and fades (see
