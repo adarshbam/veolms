@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { alignRouteStylesheets } from "./align-route-stylesheets.mjs";
 import { loadBuildEnvironment } from "./build-environment.mjs";
 import { buildLessonPages, readLessonImports } from "./build-lesson-pages.mjs";
+import { checkLatePropertyRules } from "./check-late-property-rules.mjs";
 import { runOldSafariCheck } from "./check-old-safari-syntax.mjs";
 import { checkShakaPatch } from "./check-shaka-patch.mjs";
 import { fileCssSelectors } from "./file-css-selectors.mjs";
@@ -132,6 +133,11 @@ export const runPerformanceBuild = async (
         // No script syntax that Safari before iOS 16.4 rejects (it would
         // fail every page that loads the file).
         .then(() => runOldSafariCheck(clientBuildDirectory))
+        // No stylesheet that restyles the whole page when it arrives (see
+        // the script).
+        .then(async () =>
+          console.log(await checkLatePropertyRules(clientBuildDirectory)),
+        )
         // The player library was built with our patch (see the script). Before
         // anything adds files of an earlier build, which may lack it.
         .then(async () =>
