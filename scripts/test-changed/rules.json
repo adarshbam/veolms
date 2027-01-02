@@ -111,7 +111,8 @@
         "apps/web/tests/journeys/39-lesson-quiz-counts.spec.ts",
         "apps/web/tests/journeys/45-open-in-editor.spec.ts",
         "apps/web/tests/journeys/84-late-answers.spec.ts",
-        "apps/web/tests/journeys/98-video-access-renewed.spec.ts"
+        "apps/web/tests/journeys/98-video-access-renewed.spec.ts",
+        "apps/web/tests/journeys/117-scroll-button-place.spec.ts"
       ]
     },
     {
