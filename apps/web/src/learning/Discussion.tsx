@@ -109,7 +109,6 @@ import {
   type InteractionCapabilities,
 } from "./discussionFeed";
 import {
-  adaptUnifiedDiscussionItem,
   orderUnifiedDiscussionEntries,
   withSourceAwareIdentity,
 } from "./unified-discussions.adapter";
@@ -210,11 +209,15 @@ import {
   type LearningThreadEntity,
 } from "../services/learning-interactions/interaction-entities";
 import { discussionCommentPath, reportPostPath } from "./discussionLinks";
-import { adaptLearningNoteToComment } from "./learning-notes.adapter";
 import {
   adaptLearningThreadToComment,
   isCommentOrQaThread,
 } from "./learning-threads.adapter";
+import { indexFeed } from "./discussion/keptEntries";
+import {
+  useLessonNoteEntries,
+  useLessonThreadEntries,
+} from "./discussion/useLessonEntries";
 
 type SetURLSearchParams = (
   nextInit?: URLSearchParams | ((prev: URLSearchParams) => URLSearchParams),
@@ -905,95 +908,30 @@ function DiscussionInner({
     threadQuery,
   ]);
 
-  const backendNotes = useMemo<Comment[]>(() => {
-    if (
-      !courseId ||
-      !lessonId ||
-      (!capabilities.allowNotes && !hasNoteDeepLink) ||
-      (entryFilter !== "all" && entryFilter !== "note")
-    )
-      return [];
-
-    const unifiedNoteIdentities = new Set(
-      visibleUnifiedDiscussionItems
-        .filter((item) => item.sourceType === "note")
-        .map((item) => item.identity),
-    );
-    const notes = legacyNotes
-      .filter((note) => {
-        const serverId = getServerEntityId(note);
-        return (
-          !serverId ||
-          isClientEntityId(getClientEntityId(note)) ||
-          unifiedNoteIdentities.has(`note:${serverId}`)
-        );
-      })
-      .map((note) => {
-        const adapted = adaptLearningNoteToComment(
-          note,
-          authorName,
-          authorAvatar,
-          currentUser?.id,
-        );
-        const serverId = getServerEntityId(note);
-        return serverId
-          ? withSourceAwareIdentity(adapted, "note", serverId)
-          : adapted;
-      });
-    const unifiedNotes = visibleUnifiedDiscussionItems
-      .filter((item) => item.sourceType === "note")
-      .filter(
-        (item) =>
-          !notes.some((note) => getServerEntityId(note) === item.entityId),
-      )
-      .map((item) =>
-        adaptUnifiedDiscussionItem(
-          item,
-          authorName,
-          authorAvatar,
-          currentUser?.id,
-        ),
-      );
-    const allNotes = [...notes, ...unifiedNotes];
-
-    if (
-      directNoteData &&
+  const feedIndex = useMemo(
+    () => indexFeed(visibleUnifiedDiscussionItems),
+    [visibleUnifiedDiscussionItems],
+  );
+  // The same entries, in the same list, for as long as the notes they are
+  // made from stand as they were: see discussion/useLessonEntries.ts.
+  const backendNotes = useLessonNoteEntries(
+    Boolean(
+      courseId &&
+      lessonId &&
+      (capabilities.allowNotes || hasNoteDeepLink) &&
+      (entryFilter === "all" || entryFilter === "note"),
+    ),
+    legacyNotes,
+    feedIndex,
+    directNoteData &&
       directNoteData.courseId === courseId &&
       directNoteData.lessonId === lessonId
-    ) {
-      const directNote = adaptLearningNoteToComment(
-        directNoteData,
-        authorName,
-        authorAvatar,
-        currentUser?.id,
-      );
-      const sourceAwareDirectNote = withSourceAwareIdentity(
-        directNote,
-        "note",
-        directNoteData.id,
-      );
-      return [
-        sourceAwareDirectNote,
-        ...allNotes.filter(
-          (note) => getServerEntityId(note) !== directNoteData.id,
-        ),
-      ];
-    }
-
-    return allNotes;
-  }, [
-    authorAvatar,
+      ? directNoteData
+      : null,
     authorName,
-    capabilities.allowNotes,
-    courseId,
+    authorAvatar,
     currentUser?.id,
-    directNoteData,
-    entryFilter,
-    hasNoteDeepLink,
-    lessonId,
-    legacyNotes,
-    visibleUnifiedDiscussionItems,
-  ]);
+  );
 
   const isBackendMode = Boolean(
     courseId || courseSlug || isInteractionCapabilitiesLoading,
@@ -1092,76 +1030,19 @@ function DiscussionInner({
     );
   }, [directThreadData]);
 
-  const backendThreads = useMemo<Comment[]>(() => {
-    if (
-      !courseId ||
-      !lessonId ||
-      (!capabilities.allowComments && !capabilities.allowQa)
-    ) {
-      return [];
-    }
-
-    const unifiedThreadIdentities = new Set(
-      visibleUnifiedDiscussionItems
-        .filter((item) => item.sourceType === "thread")
-        .map((item) => item.identity),
-    );
-    // The replies a search found, per thread, from the feed. A thread this
-    // page already holds is shown from its own copy, which does not have them.
-    const searchMatchedReplies = new Map<string, readonly string[]>();
-    for (const item of visibleUnifiedDiscussionItems) {
-      if (item.sourceType === "thread" && item.searchMatchedReplyIds?.length) {
-        searchMatchedReplies.set(item.entityId, item.searchMatchedReplyIds);
-      }
-    }
-    const threads = legacyThreads
-      .filter(isCommentOrQaThread)
-      .filter((thread) => {
-        const serverId = getServerEntityId(thread);
-        return (
-          !serverId ||
-          isClientEntityId(getClientEntityId(thread)) ||
-          unifiedThreadIdentities.has(`thread:${serverId}`)
-        );
-      })
-      .map((thread) => {
-        const adapted = adaptLearningThreadToComment(thread);
-        const serverId = getServerEntityId(thread);
-        if (!serverId) return adapted;
-        const identified = withSourceAwareIdentity(adapted, "thread", serverId);
-        const matchedReplyIds = searchMatchedReplies.get(serverId);
-        return matchedReplyIds
-          ? { ...identified, searchMatchedReplyIds: matchedReplyIds }
-          : identified;
-      });
-    const unifiedThreads = visibleUnifiedDiscussionItems
-      .filter((item) => item.sourceType === "thread")
-      .filter(
-        (item) =>
-          !threads.some(
-            (thread) => getServerEntityId(thread) === item.entityId,
-          ),
-      )
-      .map((item) =>
-        adaptUnifiedDiscussionItem(
-          item,
-          authorName,
-          authorAvatar,
-          currentUser?.id,
-        ),
-      );
-    return [...threads, ...unifiedThreads];
-  }, [
-    authorAvatar,
-    authorName,
-    capabilities.allowComments,
-    capabilities.allowQa,
-    courseId,
-    currentUser?.id,
-    lessonId,
+  // As the notes above.
+  const backendThreads = useLessonThreadEntries(
+    Boolean(
+      courseId &&
+      lessonId &&
+      (capabilities.allowComments || capabilities.allowQa),
+    ),
     legacyThreads,
-    visibleUnifiedDiscussionItems,
-  ]);
+    feedIndex,
+    authorName,
+    authorAvatar,
+    currentUser?.id,
+  );
 
   const backendOrderedEntries = useMemo(
     () =>
