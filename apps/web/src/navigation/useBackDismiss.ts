@@ -279,7 +279,13 @@ const waitForUndoneStep = (index: number) => {
   undoingStep = true;
   undoneIndex = index;
   const onPopState = () => {
-    if (getHistoryIndex() === index) finish();
+    if (getHistoryIndex() === index) {
+      finish();
+      return;
+    }
+    // One more Back came first: the undo is still on its way, not lost.
+    stopWatching();
+    stopWatching = ifStepIsLost(finish);
   };
   const finish = () => {
     window.removeEventListener("popstate", onPopState);
@@ -289,7 +295,7 @@ const waitForUndoneStep = (index: number) => {
     scheduleActiveLayerRestoration();
   };
   window.addEventListener("popstate", onPopState);
-  const stopWatching = ifStepIsLost(finish);
+  let stopWatching = ifStepIsLost(finish);
 };
 
 const stepBackOverEntry = () => {
