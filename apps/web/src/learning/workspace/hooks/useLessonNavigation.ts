@@ -7,6 +7,8 @@ import {
   startTransition,
   useCallback,
   useEffect,
+  useLayoutEffect,
+  useRef,
   type Dispatch,
   type SetStateAction,
   type RefObject,
@@ -226,11 +228,35 @@ export function useLessonNavigation({
     });
   }, [setActiveLessonView, setAutoPlayOnLessonChange]);
 
+  // What is shown now, read at the moment a lesson is chosen. Named among
+  // the handlers' dependencies instead, each change of lesson made new
+  // handlers, and a new handler has every lesson card in the list drawn
+  // again: 1,500 cards for the two whose look changes.
+  // The page's own handler is read the same way: it is made anew for
+  // every address.
+  const shownRef = useRef({
+    selectedLesson,
+    heldLessonUuid,
+    targetLessonUuid,
+    hasLessonQuiz,
+    onSelectLesson,
+  });
+  useLayoutEffect(() => {
+    shownRef.current = {
+      selectedLesson,
+      heldLessonUuid,
+      targetLessonUuid,
+      hasLessonQuiz,
+      onSelectLesson,
+    };
+  });
+
   const selectLesson = useCallback(
     (lessonNumber: number, view?: CoursePlayerView) => {
+      const shown = shownRef.current;
       const targetLesson = curriculumLessonsById.get(lessonNumber);
       const isTargetDedicatedQuiz = targetLesson?.[5] === "quiz";
-      const targetHasQuiz = hasLessonQuiz(lessonNumber);
+      const targetHasQuiz = shown.hasLessonQuiz(lessonNumber);
 
       if (view === "notes") {
         setActiveLessonView("notes");
@@ -255,9 +281,9 @@ export function useLessonNavigation({
       // Chosen while another lesson is looked up, the shown one is a choice
       // too: its own address ends the look-up.
       if (
-        lessonNumber === selectedLesson &&
-        !heldLessonUuid &&
-        !targetLessonUuid
+        lessonNumber === shown.selectedLesson &&
+        !shown.heldLessonUuid &&
+        !shown.targetLessonUuid
       )
         return;
       // The lesson's bootstrap is asked for at the click, not once the page
@@ -275,23 +301,18 @@ export function useLessonNavigation({
       setSelectedLesson(lessonNumber);
       if (courseSlug) endOtherPreparations(courseSlug, lessonNumber);
       if (view !== undefined) {
-        onSelectLesson(lessonNumber, view);
+        shown.onSelectLesson(lessonNumber, view);
       } else {
-        onSelectLesson(lessonNumber);
+        shown.onSelectLesson(lessonNumber);
       }
     },
     [
       courseSlug,
       curriculumLessonsById,
-      hasLessonQuiz,
-      heldLessonUuid,
-      onSelectLesson,
       resumeLessonVideoPlayback,
-      selectedLesson,
       pendingLessonSelectionRef,
       setActiveLessonView,
       setSelectedLesson,
-      targetLessonUuid,
     ],
   );
 
@@ -327,7 +348,7 @@ export function useLessonNavigation({
       leavePlayerFullscreen();
       setActiveLessonView("notes");
       writeNotesViewToUrl();
-      if (lessonNumber !== selectedLesson) {
+      if (lessonNumber !== shownRef.current.selectedLesson) {
         selectLesson(lessonNumber, "notes");
       }
       // Not read from the sheet's state: a handler that changed with it
@@ -335,13 +356,7 @@ export function useLessonNavigation({
       // closed sheet changes nothing.
       if (phoneLessonDrawer) setLessonDrawer(false);
     },
-    [
-      phoneLessonDrawer,
-      selectLesson,
-      selectedLesson,
-      setActiveLessonView,
-      setLessonDrawer,
-    ],
+    [phoneLessonDrawer, selectLesson, setActiveLessonView, setLessonDrawer],
   );
 
   const updateAutoplayEnabled = useCallback(
