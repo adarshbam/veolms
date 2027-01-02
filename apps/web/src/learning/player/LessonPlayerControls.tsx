@@ -2387,9 +2387,16 @@ export interface LessonCentralControlsProps {
  * The buttons and the loader share the middle of the picture, so they never
  * show together. The loader's wait (play asked for, first frame, a stall)
  * is wider than `loading` below, and it shows or hides on its own timer.
+ *
+ * The player puts the loader next to these buttons, in the same box
+ * (`VideoPlayer`), so the rule asks that one box, the parent. It used to ask
+ * every box around the buttons up to the document (`in-[:has(…)]`): that
+ * marked the page's outer boxes as depending on `:has()`, and from then on
+ * the browser re-styled over a hundred elements of the page for every
+ * element added or removed anywhere in it.
  */
 const SPINNER_SHOWN_HIDES_CLASS =
-  "in-[:has(>[data-video-player-buffering-visible=true])]:invisible in-[:has(>[data-video-player-buffering-visible=true])]:opacity-0 in-[:has(>[data-video-player-buffering-visible=true])]:transition-none";
+  "[:has(>[data-video-player-buffering-visible=true])>&]:invisible [:has(>[data-video-player-buffering-visible=true])>&]:opacity-0 [:has(>[data-video-player-buffering-visible=true])>&]:transition-none";
 
 export function LessonCentralControls({
   canGoNext,
