@@ -100,7 +100,10 @@ test("the arrow keys move the switch between Reply and Team note, and step to th
   await expect(panel.getByRole("textbox", { name: "Team note" })).toBeFocused();
   expect(page.url()).toBe(opened);
 
-  // From the panel itself they still step through the list.
+  // From the panel itself they still step through the list. The list comes
+  // after the report (it was opened by its link), and until it is there the
+  // panel has no next report to step to: its Next button says when.
+  await expect(panel.getByRole("button", { name: /^Next /u })).toBeEnabled();
   await panel.locator("[data-side-panel]").focus();
   await page.keyboard.press("ArrowRight");
   await expect(page).not.toHaveURL(opened);
