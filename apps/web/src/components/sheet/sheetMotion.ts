@@ -81,6 +81,8 @@ export function createSheetMotion(
   axis: SheetAxis = "y",
   /** A slide has ended where it was going. */
   settled: () => void = () => {},
+  /** The sheet is about to move from where it is: before anything is written. */
+  leaving: () => void = () => {},
 ) {
   let y = 0;
   let animations: Animation[] = [];
@@ -121,10 +123,12 @@ export function createSheetMotion(
     },
     /** Under the finger: written once per frame. */
     drag(next: number) {
+      leaving();
       y = next;
       if (!frame) frame = requestAnimationFrame(write);
     },
     jump(next: number) {
+      leaving();
       stop();
       cancelFrame();
       y = next;
@@ -132,6 +136,7 @@ export function createSheetMotion(
     },
     /** Slides to `target`, leaving at `speed` (px/ms) so there is no jump. */
     to(target: number, duration: number, speed = 0) {
+      leaving();
       cancelFrame();
       stop();
       const from = frames(y);

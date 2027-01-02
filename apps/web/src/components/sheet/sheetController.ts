@@ -33,6 +33,7 @@ import {
 } from "./sheetMotion";
 import {
   hidePage,
+  coverBehind,
   isBehind,
   isTopSheet,
   joinPage,
@@ -48,6 +49,12 @@ export type SheetOpenOptions = {
   box?: Record<string, string>;
   /** It rests over the whole of the bars at the foot of the page. */
   overBars?: boolean;
+  /**
+   * A part of the page this sheet lets nothing of through where it lies
+   * over it: marked `data-behind-sheet` while the sheet rests over all
+   * that shows of it, for its page to leave it undrawn (`coverBehind`).
+   */
+  covers?: () => Element | null;
   /** The owner's own state change, instead of `onOpenChange(true)`. */
   tell?: () => void;
 };
@@ -373,6 +380,31 @@ export function createSheetController(flushNow: (run: () => void) => void) {
     };
   };
 
+  /**
+   * The part of the page the sheet covers is marked while the sheet rests
+   * (`coverBehind` says why), and no longer before the sheet moves, changes
+   * its box or closes: it shows beside a sheet on its way.
+   */
+  let uncover: (() => void) | null = null;
+  const leaving = () => {
+    uncover?.();
+    uncover = null;
+  };
+  const coverRest = () => {
+    if (
+      uncover ||
+      state !== "open" ||
+      !elements ||
+      !entered ||
+      fingerDown ||
+      motion?.moving ||
+      elements.popup.hasAttribute("data-swiping")
+    )
+      return;
+    const behind = options.covers?.();
+    if (behind) uncover = coverBehind(elements.popup, behind);
+  };
+
   /** The slide in may have ended, or a finger may have left the sheet. */
   const checkRest = () => {
     if (
@@ -386,6 +418,7 @@ export function createSheetController(flushNow: (run: () => void) => void) {
     // A finger holding the sheet still holds up the owner's work only.
     hideRest();
     if (fingerDown) return;
+    coverRest();
     tellNow();
     if (!completed && told) {
       completed = true;
@@ -533,6 +566,7 @@ export function createSheetController(flushNow: (run: () => void) => void) {
 
   /** Takes the snap points and the box of an open call. */
   const apply = (next: SheetOpenOptions) => {
+    leaving();
     if (next.snapPoints) points = next.snapPoints;
     if (next.snapPoint !== undefined) active = next.snapPoint;
     writeBox(next.box);
@@ -613,7 +647,7 @@ export function createSheetController(flushNow: (run: () => void) => void) {
     page = new Set(document.body.children);
     apply(next);
     const turn = ++opening;
-    motion ??= createSheetMotion(frames, root!.axis, settled);
+    motion ??= createSheetMotion(frames, root!.axis, settled, leaving);
 
     state = "open";
     isOpen = true;
@@ -672,12 +706,14 @@ export function createSheetController(flushNow: (run: () => void) => void) {
       apply(next);
       if (told) next.tell?.();
       moveToRest();
+      coverRest();
       return;
     }
     show(next, byOwner);
   };
 
   const dropOpenState = () => {
+    leaving();
     stopEarly?.();
     blurAgain?.();
     for (const release of whileOpen) release();
@@ -728,9 +764,10 @@ export function createSheetController(flushNow: (run: () => void) => void) {
   /** A new size: the screen turned, a keyboard, or a box just written. */
   const onResize = () => {
     if (!elements || !root) return;
+    leaving();
     const before = geometry;
     measure();
-    motion ??= createSheetMotion(frames, root.axis, settled);
+    motion ??= createSheetMotion(frames, root.axis, settled, leaving);
     if (state === "closed" || state === "prepared") {
       motion.jump(geometry.size);
       if (state === "closed") {
