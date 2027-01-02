@@ -466,9 +466,11 @@ for (const [device, width] of [
     // The router takes a stopped Back back by a step forward. Slow here, as on
     // a busy computer, so that everything else comes before it.
     await page.addInitScript(() => {
+      const late = () =>
+        Number(document.documentElement.dataset.stepForwardAfter ?? 300);
       const { go } = History.prototype;
       History.prototype.go = function (delta) {
-        if (delta && delta > 0) setTimeout(() => go.call(this, delta), 300);
+        if (delta && delta > 0) setTimeout(() => go.call(this, delta), late());
         else go.call(this, delta);
       };
       const { traverseTo } = Navigation.prototype;
@@ -476,7 +478,7 @@ for (const [device, width] of [
         const gone = new Promise<NavigationHistoryEntry>((resolve) => {
           setTimeout(
             () => void traverseTo.call(this, key).finished?.then(resolve),
-            300,
+            late(),
           );
         });
         return { committed: gone, finished: gone };
@@ -550,6 +552,24 @@ for (const [device, width] of [
       });
       await page.waitForTimeout(1500);
       // The second one may have answered the question: that is "Stay" too.
+      if (await question.isVisible())
+        await question.getByRole("button", { name: "Stay" }).click();
+      await expect(question).toBeHidden();
+      await page.waitForTimeout(500);
+      expect(addressOf(page)).toBe(address);
+      await expect(value).toHaveValue("33");
+    });
+
+    await test.step("a second Back while the step forward takes seconds keeps the address too", async () => {
+      await page.evaluate(() => {
+        document.documentElement.dataset.stepForwardAfter = "2500";
+        history.back();
+        setTimeout(() => history.back(), 400);
+      });
+      await page.waitForTimeout(6000);
+      await page.evaluate(() => {
+        delete document.documentElement.dataset.stepForwardAfter;
+      });
       if (await question.isVisible())
         await question.getByRole("button", { name: "Stay" }).click();
       await expect(question).toBeHidden();

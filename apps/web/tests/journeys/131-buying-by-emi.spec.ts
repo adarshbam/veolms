@@ -33,6 +33,7 @@ test("a learner buys a course by EMI: each payment opens the next part", async (
   await pricing.getByRole("button", { name: /^Pay with 3 EMIs/u }).click();
   const offer = page.getByRole("dialog", { name: "Pay with 3 EMIs" });
   await expect(offer).toContainText("₹3,000");
+  await expect(offer).toContainText("Opens section 1 right away");
   await offer.getByRole("button", { name: "Pay ₹1,000 now" }).click();
   await expect(paymentWindow).toContainText("Amount: ₹1,000");
   await paymentWindow.getByRole("button", { name: "Pay" }).click();
@@ -119,4 +120,56 @@ test("a learner buys a course by EMI: each payment opens the next part", async (
   await expect(
     page.getByRole("main", { name: "Purchase History" }),
   ).toContainText("EMI 2 of 3");
+});
+
+test.describe("on a phone", () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test("the EMI sheet opens sign-in for a guest, and a learner pays from it", async ({
+    page,
+    academy,
+  }) => {
+    const course = await academy.createCourse({
+      title: "Rust by EMI on a phone",
+      price: 3000,
+      lessons: [{ section: 1 }, { section: 2 }, { section: 3 }],
+    });
+    const sheet = page.getByRole("dialog", { name: "Pay with 3 EMIs" });
+    const payInSheet = async () => {
+      await page
+        .getByRole("button", { name: /^Pay with 3 EMIs/u })
+        .first()
+        .tap();
+      await sheet.getByRole("button", { name: "Pay ₹1,000 now" }).tap();
+    };
+
+    // The way a guest arrives: from the list of courses, which is what brought
+    // the bug below out.
+    await page.goto("/courses");
+    await expect(page.getByText(course.title).first()).toBeVisible();
+    await openCoursePage(page, course);
+    await payInSheet();
+    const email = page.getByRole("textbox", { name: "Email" });
+    await expect(email).toBeVisible();
+    // The closing sheet used to take sign-in away again, just after the press.
+    await page.waitForTimeout(1500);
+    await expect(email).toBeVisible();
+
+    await academy.signedInLearner("emi_phone");
+    await openCoursePage(page, course);
+    const paymentWindow = page.getByRole("dialog", { name: "Payment window" });
+    await payInSheet();
+    await paymentWindow.getByRole("button", { name: "Cancel" }).tap();
+    await payInSheet();
+    await paymentWindow.getByRole("button", { name: "Pay", exact: true }).tap();
+    await expect(page).toHaveURL(new RegExp(`/learn/${course.slug}/`, "u"));
+    await openCoursePage(page, course);
+    await expect(
+      page.getByRole("region", { name: "EMI", exact: true }),
+    ).toContainText("EMI 1 of 3 paid");
+  });
 });
