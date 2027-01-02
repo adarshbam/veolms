@@ -179,11 +179,7 @@ html[data-app-hydrated="false"] .learning-workspace__main {
 
 .courses-main[data-learning-quiz-active="true"]
   .learning-persistent-player--full,
-.courses-main:has([data-learning-quiz-active="true"])
-  .learning-persistent-player--full,
-.courses-main[data-learning-quiz-active="true"] [data-learning-mini-player],
-.courses-main:has([data-learning-quiz-active="true"])
-  [data-learning-mini-player] {
+.courses-main[data-learning-quiz-active="true"] [data-learning-mini-player] {
   visibility: hidden !important;
   opacity: 0 !important;
   pointer-events: none !important;
