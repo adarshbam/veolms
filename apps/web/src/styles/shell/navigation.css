@@ -131,9 +131,7 @@
    sidebar is left alone (its items lie on glass, not on the shell), and so
    are narrow screens, where the projection is not drawn (see player.css). */
 @media (min-width: 821px) {
-  .courses-app:not(.courses-app--hidden):has(
-      > .ambient-canvas--shell.ambient-canvas--visible
-    )
+  .courses-app.courses-app:not(.courses-app--hidden)[data-ambient-shell-glow]
     .courses-nav {
     --sidebar-menu-idle-background: color-mix(
       in srgb,
@@ -164,9 +162,7 @@
 
 @media (min-width: 821px) {
   :root[data-theme="light"]
-    .courses-app:not(.courses-app--hidden):has(
-      > .ambient-canvas--shell.ambient-canvas--visible
-    )
+    .courses-app.courses-app:not(.courses-app--hidden)[data-ambient-shell-glow]
     .courses-nav {
     --sidebar-menu-idle-background: color-mix(
       in srgb,

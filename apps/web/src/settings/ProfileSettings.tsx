@@ -78,6 +78,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { getRoleDisplayName, getUserRoles } from "../shell/workspaceRole";
 import { ModalOverlay } from "../components/layers/ModalOverlay";
+import { useLockPageScroll } from "../components/layers/pageScrollLock";
 import { useBackdropPress } from "../components/layers/useBackdropPress";
 
 type EditableProfile = ProfilePreferences & {
@@ -784,6 +785,8 @@ export function ProfileSettings({
     if (mobileVisibilityPromptOpen && !dialog.open) dialog.showModal();
     if (!mobileVisibilityPromptOpen && dialog.open) dialog.close();
   }, [mobileVisibilityPromptOpen]);
+  // The page behind stays still, without a rule that searches the page.
+  useLockPageScroll(mobileVisibilityPromptOpen);
 
   useEffect(() => {
     if (!verificationModalOpen) return undefined;

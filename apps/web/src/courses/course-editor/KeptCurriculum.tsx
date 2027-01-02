@@ -14,6 +14,7 @@ import {
   type CurriculumLessonItem,
   type CurriculumSectionItem,
 } from "./curriculumItems";
+import { lessonPositions } from "./lessonPositions";
 
 type FieldName = keyof LessonPageFields;
 
@@ -147,6 +148,8 @@ export function KeptCurriculum({
     setAside(gone);
   }, [hydrated, onEditSectionTitle, pending, ready, sections, setAside]);
 
+  const positions = useMemo(() => lessonPositions(sections), [sections]);
+
   return sections.flatMap((section) =>
     section.lessons
       .filter((lesson) => !lesson.isPendingCreation)
@@ -154,11 +157,7 @@ export function KeptCurriculum({
         <KeptLessonCard
           key={lesson.id}
           lesson={lesson}
-          number={
-            sections
-              .flatMap((item) => item.lessons)
-              .findIndex((item) => item.id === lesson.id) + 1
-          }
+          number={positions.get(lesson.id) ?? 0}
           hydrated={hydrated}
           onChange={(patch) => onLessonChange(section.id, lesson.id, patch)}
         />

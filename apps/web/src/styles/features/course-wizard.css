@@ -1,9 +1,10 @@
 /* ─────────────────────────────────────────────────────────────────────────────
    Edit Course / Create New Course: the page frame inside the app.
    Two page markers live here: [data-course-wizard] on the page (and on its
-   loading placeholder) and :root[data-course-wizard-active] while the page
-   is open. control-radius.css reads the first; the phone scroll lock below
-   reads both. The frame itself (CourseEditFrame) draws with the lesson
+   loading placeholder) and :root[data-course-wizard-active] while either is
+   in the page. control-radius.css reads the first; the phone scroll lock
+   below reads both, the root and body by the root's mark alone: a :has() on
+   the root is asked again at every element added to any page. The frame itself (CourseEditFrame) draws with the lesson
    editor kit (lesson-editor.css).
    ───────────────────────────────────────────────────────────────────────────── */
 
@@ -61,9 +62,7 @@
    the page fills the screen above the app's bottom bar and its work area
    is the one part that scrolls. */
 @media (max-width: 640px) {
-  :root:has([data-course-wizard]),
   :root[data-course-wizard-active="true"],
-  :root:has([data-course-wizard]) body,
   :root[data-course-wizard-active="true"] body {
     height: 100% !important;
     height: 100dvh !important;

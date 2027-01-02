@@ -24,6 +24,10 @@ import type { TouchEvent as ReactTouchEvent } from "react";
 const LESSONS_OPENERS =
   "#learning-course-content-trigger, [data-course-lessons-presentation]";
 
+/** What the phone's Lessons sheet rests over: the lesson under the video. */
+const lessonBehindSheet = () =>
+  document.querySelector(".learning-workspace__lesson-content-clip");
+
 export interface UseLessonDrawerControlsArgs {
   /** The Lessons sheet, opened here in the tap itself. */
   lessonSheet: SheetHandle;
@@ -185,6 +189,7 @@ export function useLessonDrawerControls({
         snapPoint: collapsed ?? undefined,
         box,
         overBars: phoneLessonDrawer,
+        covers: phoneLessonDrawer ? lessonBehindSheet : undefined,
         tell: () => {
           setFullscreenLessonPanelOpen(false);
           setLessonDrawerForcedFloating(forcedFloating);

@@ -1,6 +1,6 @@
 import { CheckCircleIcon as CheckCircle } from "@phosphor-icons/react/CheckCircle";
 import { LockSimpleIcon as LockSimple } from "@phosphor-icons/react/LockSimple";
-import { memo } from "react";
+import { memo, useEffect, useRef } from "react";
 import type { ElementType, MouseEvent, RefObject } from "react";
 import type { LessonResource } from "@veolms/contracts";
 import type { LessonCardMenuItem } from "@veolms/web-core";
@@ -18,6 +18,7 @@ import {
 } from "./lessonCardAction";
 import { useShownLessonEditorTarget } from "./lessonEditorTarget";
 import { NON_VIDEO_LESSON_LABELS } from "./lessonWithoutVideo";
+import { markOutOfSight } from "./outOfSightMark";
 import { endsTextSelection, notePress } from "./textSelectionClick";
 import { leavesClickToBrowser } from "../shell/navigationLink";
 import { useLessonHoverPreload } from "./useLessonHoverPreload";
@@ -45,8 +46,6 @@ const NOW_PLAYING_BARS = [
  * The mark of the lesson that is open right now: an animated equalizer for
  * a video, since one is playing; for any other lesson, the icon every
  * lesson list shows for its type (an unknown type shows as a document).
- * The bars stand still in a closed Lessons sheet (`inert`), which stays in
- * the page: moving out of sight, they had the page drawn again every frame.
  */
 function NowPlayingGlyph({
   contentType,
@@ -66,15 +65,32 @@ function NowPlayingGlyph({
       />
     );
   }
+  return <NowPlayingBars className={className} />;
+}
+
+/**
+ * The bars move only where they can be seen. They stand still in a closed
+ * Lessons sheet (`inert`), which stays in the page, and while the card is
+ * scrolled out of the list or lies behind a section heading that holds at
+ * the top (`data-out-of-sight`, see `markOutOfSight`): moving out of sight,
+ * they had the whole page put together again for every frame.
+ */
+function NowPlayingBars({ className }: { className: string }) {
+  const glyphRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const glyph = glyphRef.current;
+    return glyph ? markOutOfSight(glyph) : undefined;
+  }, []);
   return (
     <span
+      ref={glyphRef}
       className={`flex size-3.5 items-end justify-center gap-[2.5px] text-(--accent-ink,var(--accent)) ${className}`}
       aria-hidden="true"
     >
       {NOW_PLAYING_BARS.map((bar) => (
         <span
           key={bar.delay}
-          className="w-[3px] origin-bottom rounded-full bg-current animate-[learning-lesson-now-playing_1.05s_ease-in-out_infinite] motion-reduce:animate-none [:root[data-rendering=software]_&]:animate-none [[inert]_&]:[animation-play-state:paused]"
+          className="w-[3px] origin-bottom rounded-full bg-current animate-[learning-lesson-now-playing_1.05s_ease-in-out_infinite] motion-reduce:animate-none [:root[data-rendering=software]_&]:animate-none [[inert]_&]:[animation-play-state:paused] [[data-out-of-sight]_&]:[animation-play-state:paused]"
           style={{ height: bar.height, animationDelay: bar.delay }}
         />
       ))}

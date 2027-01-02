@@ -12,7 +12,7 @@ import type { CourseRole } from "../courses/catalogue";
 import { AcademyRouteSkeleton } from "../routing/AcademyRouteSkeleton";
 import { FrameEdge } from "./FrameEdge";
 import { usePageScrollButtonClearance } from "./pageScrollButtonClearance";
-import { SCROLLING_MARK_CLASS } from "./useScrollingMark";
+import { SCROLLING_COVER_ANCHOR } from "./useScrollingMark";
 import { LearningBackgroundSurface } from "../learning/LearningBackgroundSurface";
 import type { CoursesPageRenderContext } from "./academyShellTypes";
 
@@ -129,16 +129,6 @@ export function ShellMainFrame({
         data-deep-ground={onDeepGround ? "" : undefined}
         className={[
           "courses-main",
-          // While the page is being scrolled nothing in it answers the
-          // pointer, so nothing changes its hover look as it passes under
-          // a resting pointer (see useScrollingMark). Not on a lesson's
-          // page: there the rule restyled every element of the page each
-          // time a scroll started or stopped (80 to 140 ms, measured
-          // 2026-11-01 on a lesson with 24 discussions, with the rule on
-          // the scroller's children only as well), while a comment passing
-          // under the pointer costs well under a millisecond. Without the
-          // class the mark is not written either.
-          renderMain ? "" : SCROLLING_MARK_CLASS,
           // The frame's own colour, painted by the scroller as well. On a
           // screen scaled under 150% the browser only slides a scroller's
           // content when the scroller has a solid ground of its own to
@@ -204,6 +194,24 @@ export function ShellMainFrame({
           }
           minScrollScreens={renderMain ? 1 : 2}
         />
+        {/* While the page is being scrolled a see-through cover lies over
+              it, so nothing changes its hover look as it passes under a
+              resting pointer (see useScrollingMark, which shows the cover
+              and sizes it). The anchor has no height and stays at the
+              scroller's top edge. Under the scroll control (z-45), which
+              goes on answering. Not on a lesson's page, which never had
+              this: a comment passing under the pointer costs well under a
+              millisecond, and its video, which stays in view over the page,
+              has not been tried under a cover. */}
+        {renderMain ? null : (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none sticky top-0 z-44 h-0"
+            {...{ [SCROLLING_COVER_ANCHOR]: "" }}
+          >
+            <div className="pointer-events-auto absolute hidden" />
+          </div>
+        )}
         {lineHere ? (
           <OfflineLine
             // On a phone 8px from both edges on every page, as on Home,

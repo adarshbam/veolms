@@ -42,3 +42,45 @@ export function mapFirstPaginatedPage<TPage>(
     ? value
     : { ...value, pages: [nextFirstPage, ...value.pages.slice(1)] };
 }
+
+/**
+ * `items` with each one passed through `project`. While `project` gives
+ * every item back as it is, the array given comes back too, and no new one
+ * is made.
+ */
+export function projectItems<TItem>(
+  items: TItem[],
+  project: (item: TItem) => TItem,
+): TItem[] {
+  let projected: TItem[] | undefined;
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index] as TItem;
+    const next = project(item);
+    if (!projected && next !== item) projected = items.slice(0, index);
+    projected?.push(next);
+  }
+  return projected ?? items;
+}
+
+/**
+ * A list with each page passed through `projectPage`. A page it gives back
+ * as it is stays that object, and so does the whole list while that holds
+ * for all its pages.
+ *
+ * Why: the list hooks project their pages on every render. Made anew each
+ * time, a list that had not changed still looked new to everything drawn
+ * from it, so a lesson's comments were all worked out and drawn again at
+ * each render of the discussion (each letter typed in the comment box).
+ */
+export function projectInfinitePages<TPage, TPageParam>(
+  data: InfiniteData<TPage, TPageParam>,
+  projectPage: (page: TPage) => TPage,
+): InfiniteData<TPage, TPageParam> {
+  let changed = false;
+  const pages = data.pages.map((page) => {
+    const nextPage = projectPage(page);
+    changed ||= nextPage !== page;
+    return nextPage;
+  });
+  return changed ? { ...data, pages } : data;
+}

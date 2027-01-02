@@ -20,7 +20,8 @@
    Depth (spec 2.1): inside the page (`lesson-editor-depth`) the work area,
    cards and fields take five clear steps instead of the site's near-equal
    greys. Ocean dark has hand-picked values; the other themes get their steps
-   from the :has() block below, only while one of the editors is open. The
+   from the block below, only while one of the editors is open (each puts
+   `data-lesson-editor-depth` on the root: shell/rootMarks.ts). The
    rail, inner lists and right panels (`lesson-editor-chrome`) get the site's
    surfaces back. Contrast,
    dark (ocean): purpose line (#cdd8ea) 11.5:1 on the work (#1a1f27) and
@@ -150,7 +151,7 @@
    and it turns pink. A browser without relative colours keeps the values
    above. */
 @supports (color: oklab(from red l a b)) {
-  :root:has(.lesson-editor-depth):not([data-theme="light"]):not(
+  :root[data-lesson-editor-depth]:not([data-theme="light"]):not(
       [data-palette="ocean"]
     ) {
     --le-work: oklab(
@@ -175,14 +176,14 @@
 
   /* Barbie's own surface is a warmer pink than its --canvas; the formula
      would turn its cards plum. */
-  :root[data-palette="barbie"]:has(.lesson-editor-depth):not(
+  :root[data-palette="barbie"][data-lesson-editor-depth]:not(
       [data-theme="light"]
     ):not([data-palette="ocean"]) {
     --le-strip: color-mix(in srgb, var(--surface) 91%, #000);
     --le-card: color-mix(in srgb, var(--surface) 97%, #000);
   }
 
-  :root[data-theme="light"]:has(.lesson-editor-depth) {
+  :root[data-theme="light"][data-lesson-editor-depth] {
     --le-work: oklab(from var(--main-surface) max(l, 0.965) a b);
     --le-field: oklab(from var(--track) 0.957 calc(a * 0.65) calc(b * 0.65));
     --le-field-panel: oklab(

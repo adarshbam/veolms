@@ -814,18 +814,14 @@
    came up see-through and frosted only once their layer's fade ended. In
    Frost the layers stay opaque and hand their fade down as a number; each
    piece of glass (and what sits beside it) fades itself and keeps its blur
-   all the way. */
-@property --video-player-layer-fade {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 1;
-}
+   all the way.
 
-@property --video-player-corner-fade {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 1;
-}
+   The two numbers, --video-player-layer-fade and --video-player-corner-fade,
+   are registered in the web app's base/registered-properties.css and not
+   here: this stylesheet arrives with the lesson's page, and an `@property`
+   in a stylesheet that arrives later makes Chrome restyle the whole page
+   (0.6 s on a slow laptop when a course list warmed the lesson up,
+   2027-01-02). */
 
 [data-player-theme="veo-player"]
   :is(

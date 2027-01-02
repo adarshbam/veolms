@@ -211,23 +211,24 @@ export function useElasticScroller({
     [scrollportRef],
   );
 
-  const syncProgress = useCallback((scrollport: HTMLElement) => {
-    const progress = getScrollProgress(
-      scrollport.scrollTop,
-      scrollport.scrollHeight,
-      scrollport.clientHeight,
-    );
-    const percentage = Math.round(progress * 100);
-    progressRingRef.current?.setAttribute(
-      "stroke-dashoffset",
-      String(ELASTIC_SCROLL_CONTROL_PROGRESS_CIRCUMFERENCE * (1 - progress)),
-    );
-    progressValueRef.current?.setAttribute("aria-valuenow", String(percentage));
-    progressValueRef.current?.setAttribute(
-      "aria-valuetext",
-      `${percentage}% scrolled`,
-    );
-  }, []);
+  // Takes the sizes, already read: it writes, and a size read after a write
+  // has the browser work the styles out again before it answers.
+  const syncProgress = useCallback(
+    (scrollTop: number, scrollHeight: number, clientHeight: number) => {
+      const progress = getScrollProgress(scrollTop, scrollHeight, clientHeight);
+      const percentage = Math.round(progress * 100);
+      progressRingRef.current?.setAttribute(
+        "stroke-dashoffset",
+        String(ELASTIC_SCROLL_CONTROL_PROGRESS_CIRCUMFERENCE * (1 - progress)),
+      );
+      const value = progressValueRef.current;
+      if (value && value.getAttribute("aria-valuenow") !== String(percentage)) {
+        value.setAttribute("aria-valuenow", String(percentage));
+        value.setAttribute("aria-valuetext", `${percentage}% scrolled`);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     if (disabled) return undefined;
@@ -246,18 +247,25 @@ export function useElasticScroller({
       if (!scrollport) return undefined;
 
       lastScrollTopRef.current = scrollport.scrollTop;
-      syncProgress(scrollport);
+      syncProgress(
+        scrollport.scrollTop,
+        scrollport.scrollHeight,
+        scrollport.clientHeight,
+      );
 
       const updateControl = () => {
+        // Every size is read before the ring is written: once per scroll
+        // step, where reading again after the write cost a second pass.
         const nextScrollTop = scrollport.scrollTop;
+        const { scrollHeight, clientHeight } = scrollport;
         const delta = nextScrollTop - lastScrollTopRef.current;
         lastScrollTopRef.current = nextScrollTop;
-        syncProgress(scrollport);
+        syncProgress(nextScrollTop, scrollHeight, clientHeight);
         const fallbackDirection = delta > 0 ? "down" : "up";
         const edgeDirection = getScrollDirectionAtEdge(
           nextScrollTop,
-          scrollport.scrollHeight,
-          scrollport.clientHeight,
+          scrollHeight,
+          clientHeight,
           fallbackDirection,
         );
 
@@ -328,7 +336,13 @@ export function useElasticScroller({
     if (disabled) return undefined;
     const frame = window.requestAnimationFrame(() => {
       const scrollport = scrollportRef.current;
-      if (scrollport) syncProgress(scrollport);
+      if (scrollport) {
+        syncProgress(
+          scrollport.scrollTop,
+          scrollport.scrollHeight,
+          scrollport.clientHeight,
+        );
+      }
     });
     return () => window.cancelAnimationFrame(frame);
   }, [contentRevision, disabled, scrollportRef, syncProgress]);

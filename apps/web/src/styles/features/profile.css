@@ -1731,11 +1731,6 @@
   cursor: not-allowed;
 }
 
-html:has(.settings-profile__privacy-dialog[open]),
-html:has(.settings-profile__verification-dialog-overlay) {
-  overflow: hidden;
-}
-
 .settings-profile__privacy-dialog {
   position: fixed;
   /* centred within the screen's insets (0 where the screen has none) */

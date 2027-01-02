@@ -8,6 +8,7 @@ import { PlusIcon as Plus } from "@phosphor-icons/react/Plus";
 import { XIcon as X } from "@phosphor-icons/react/X";
 import Cropper, { type Area, type Point } from "react-easy-crop";
 
+import { useLockPageScroll } from "../components/layers/pageScrollLock";
 import {
   createAvatarCropFile,
   type AvatarCropAreaPixels,
@@ -59,6 +60,8 @@ export function AvatarCropDialog({
     if (open && !dialog.open) dialog.showModal();
     if (!open && dialog.open) dialog.close();
   }, [open]);
+  // The page behind stays still, without a rule that searches the page.
+  useLockPageScroll(open);
 
   useEffect(() => {
     if (!open) return;

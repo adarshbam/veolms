@@ -36,6 +36,7 @@ import {
 import { QuestionSaveStatus } from "../QuestionSaveStatus";
 import type { QuizAuthoring } from "../useQuizAuthoring";
 import { QuestionTypeSheet } from "./QuestionTypeSheet";
+import { RootMark } from "../../../shell/rootMarks";
 
 const LABEL = "text-sm font-semibold text-(--text-secondary)";
 /** A 44px round button (icons only). */
@@ -162,6 +163,7 @@ export function QuestionPhoneEditor({
       }}
       className="outline-none lesson-editor-depth z-150 bg-(--main-surface) text-(--text)"
     >
+      <RootMark name="data-lesson-editor-depth" />
       <div className="flex min-h-14 shrink-0 items-center gap-1 border-b border-(--le-card-line) px-2">
         <button
           type="button"

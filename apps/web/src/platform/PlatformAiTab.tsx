@@ -41,6 +41,7 @@ import {
 } from "../settings/SettingsControls";
 import { ThemedSelect, type ThemedSelectOption } from "../ThemedSelect";
 import { PlatformSettingsStatus } from "./PlatformSettingsStatus";
+import { RootMark } from "../shell/rootMarks";
 import { VeoAgentAiSection } from "./VeoAgentAiSection";
 import { askFirst } from "../shell/askFirst";
 
@@ -429,6 +430,7 @@ export function PlatformAiTab({
                 setBudget(null);
               }}
             >
+              <RootMark name="data-settings-rows" />
               <span className="text-sm text-(--muted)">$</span>
               <input
                 inputMode="decimal"
@@ -564,6 +566,7 @@ function ProviderRows({
             setKey("");
           }}
         >
+          <RootMark name="data-settings-rows" />
           <input
             type="password"
             autoComplete="off"
@@ -642,6 +645,7 @@ function ProviderRows({
               setWorkspace("");
             }}
           >
+            <RootMark name="data-settings-rows" />
             <input
               autoComplete="off"
               spellCheck={false}

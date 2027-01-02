@@ -178,29 +178,48 @@ export function WindowedCurriculumSections({
   onCollapseEnd,
 }: WindowedCurriculumSectionsProps) {
   const closing = useClosingSections(views);
-  const rows: Row[] = [];
-  views.forEach(({ section, isOpen, lessons }, view) => {
-    const listed =
-      isOpen || closing.includes(String(section.id)) ? lessons : [];
-    const after = listed.length > 0 ? HEADING_TO_CARD : SECTION_GAP;
-    rows.push({ key: `s${section.id}:${after}`, view, lesson: -1, after });
-    listed.forEach(([number], lesson) => {
-      const gap = lesson === listed.length - 1 ? AFTER_LAST_CARD : CARD_GAP;
-      rows.push({ key: `l${number}:${gap}`, view, lesson, after: gap });
+  // Worked out again only when the sections or their lessons change, not
+  // each time the list renders: it renders at every row a scroll passes,
+  // and a course with all its sections open has over a thousand rows to
+  // go through. (2 Jan 2027: a phone's scroll step spent most of its time
+  // here and in drawing again lessons that had not changed.)
+  const { rows, keys, headingIndex, lessonIndex, lessonRows } = useMemo(() => {
+    const rows: Row[] = [];
+    views.forEach(({ section, isOpen, lessons }, view) => {
+      const listed =
+        isOpen || closing.includes(String(section.id)) ? lessons : [];
+      const after = listed.length > 0 ? HEADING_TO_CARD : SECTION_GAP;
+      rows.push({ key: `s${section.id}:${after}`, view, lesson: -1, after });
+      listed.forEach(([number], lesson) => {
+        const gap = lesson === listed.length - 1 ? AFTER_LAST_CARD : CARD_GAP;
+        rows.push({ key: `l${number}:${gap}`, view, lesson, after: gap });
+      });
     });
-  });
+    const headingIndex = new Map<number, number>();
+    const lessonIndex = new Map<number, number>();
+    rows.forEach((row, index) => {
+      const { section, lessons } = views[row.view]!;
+      if (row.lesson < 0) headingIndex.set(section.id, index);
+      else lessonIndex.set(lessons[row.lesson]![0], index);
+    });
+    return {
+      rows,
+      keys: rows.map(({ key }) => key).join(" "),
+      headingIndex,
+      lessonIndex,
+      // What each section's lessons are drawn with: the same object from
+      // one render to the next, so a lesson (a memo) is left alone while
+      // the list scrolls.
+      lessonRows: views.map(({ rows: shared, lessons }) => ({
+        ...shared,
+        lessons,
+      })),
+    };
+  }, [views, closing]);
   const estimate = (index: number) => {
     const row = rows[index]!;
     return (row.lesson < 0 ? HEADING_HEIGHT : CARD_HEIGHT) + row.after;
   };
-
-  const headingIndex = new Map<number, number>();
-  const lessonIndex = new Map<number, number>();
-  rows.forEach((row, index) => {
-    const { section, lessons } = views[row.view]!;
-    if (row.lesson < 0) headingIndex.set(section.id, index);
-    else lessonIndex.set(lessons[row.lesson]![0], index);
-  });
 
   const [focused, setFocused] = useState<{
     lesson?: number;
@@ -236,7 +255,6 @@ export function WindowedCurriculumSections({
   });
   // The same function while the rows are the same ones: a new one has the
   // virtualizer work every row's place out again, on every scroll step.
-  const keys = rows.map(({ key }) => key).join(" ");
   const getItemKey = useMemo(() => {
     const list = keys.split(" ");
     return (index: number) => list[index]!;
@@ -265,8 +283,6 @@ export function WindowedCurriculumSections({
   const near = virtualizer.getVirtualItems().map(({ index }) => index);
   const total = virtualizer.getTotalSize();
   const sizes = virtualizer.measurementsCache;
-  const startOf = (index: number) =>
-    index < rows.length ? sizes[index]!.start - scrollMargin : total;
 
   // The learner's scroll alone: the list's own move to the current lesson,
   // made as it is built, must not have it build more.
@@ -308,8 +324,17 @@ export function WindowedCurriculumSections({
     const row = rows[index]!;
     drawn.add(headingIndex.get(views[row.view]!.section.id)!);
   }
-  const indexes = [...drawn].sort((left, right) => left - right);
-  const drawnViews = [...new Set(indexes.map((index) => rows[index]!.view))];
+  // The same list while the same rows are drawn: what follows from it (the
+  // rows observed, the blocks rendered) is then left as it is.
+  const drawnKey = [...drawn].sort((left, right) => left - right).join(",");
+  const indexes = useMemo(
+    () => (drawnKey ? drawnKey.split(",").map(Number) : []),
+    [drawnKey],
+  );
+  const drawnViews = useMemo(
+    () => [...new Set(indexes.map((index) => rows[index]!.view))],
+    [indexes, rows],
+  );
   const drawnSections = drawnViews.join(",");
 
   // One observer for the rows in the page: their real heights replace the
@@ -390,7 +415,9 @@ export function WindowedCurriculumSections({
       const scrollport = list.closest<HTMLElement>(".learning-curriculum");
       if (scrollport) scrollport.scrollTop += shift;
     }
-  });
+    // Only when the rows in the page change (or are keyed anew): the list
+    // renders at every row a scroll passes, mostly with the same rows.
+  }, [drawnKey, keys, rowIndexOf]);
   useEffect(
     () => () => {
       observerRef.current?.disconnect();
@@ -503,82 +530,99 @@ export function WindowedCurriculumSections({
       ?.dispatchEvent(new Event(CURRICULUM_WINDOW_EVENT));
   }, [drawnSections]);
 
-  let listEnd = 0;
-  // One flat list: nested arrays are keyed by their place, and every section
-  // would be built anew as the window moved.
-  const blocks = drawnViews.flatMap((view) => {
-    const {
-      section,
-      isOpen,
-      lessons,
-      completedLessons,
-      rows: shared,
-    } = views[view]!;
-    const heading = headingIndex.get(section.id)!;
-    let end = heading + 1;
-    while (end < rows.length && rows[end]!.view === view) end += 1;
-    const spacerBefore = startOf(heading) - listEnd - SECTION_GAP;
-    listEnd = startOf(end);
+  // Built again only when something they show changes. While a scroll goes
+  // on with the same rows in the page, React is handed the very same
+  // elements and leaves the sections and lessons alone.
+  const { blocks, listEnd } = useMemo(() => {
+    const startOf = (index: number) =>
+      index < rows.length ? sizes[index]!.start - scrollMargin : total;
+    let listEnd = 0;
+    // One flat list: nested arrays are keyed by their place, and every
+    // section would be built anew as the window moved.
+    const blocks = drawnViews.flatMap((view) => {
+      const { section, isOpen, lessons, completedLessons } = views[view]!;
+      const heading = headingIndex.get(section.id)!;
+      let end = heading + 1;
+      while (end < rows.length && rows[end]!.view === view) end += 1;
+      const spacerBefore = startOf(heading) - listEnd - SECTION_GAP;
+      listEnd = startOf(end);
 
-    const cards: ReactNode[] = [];
-    let next = heading + 1;
-    for (const index of indexes) {
-      if (index <= heading || index >= end) continue;
-      const lesson = lessons[rows[index]!.lesson]!;
-      if (index > next) {
+      const cards: ReactNode[] = [];
+      let next = heading + 1;
+      for (const index of indexes) {
+        if (index <= heading || index >= end) continue;
+        const lesson = lessons[rows[index]!.lesson]!;
+        if (index > next) {
+          cards.push(
+            <Spacer
+              key={`before-${lesson[0]}`}
+              height={startOf(index) - startOf(next) - CARD_GAP}
+            />,
+          );
+        }
+        cards.push(
+          <CurriculumLesson
+            key={lesson[0]}
+            rows={lessonRows[view]!}
+            lesson={lesson}
+            posInSet={rows[index]!.lesson + 1}
+            setSize={lessons.length}
+          />,
+        );
+        next = index + 1;
+      }
+      if (next < end) {
+        // With nothing drawn after it, the spacer also leaves out the room
+        // under the last card, which the frame's own padding and edge give.
         cards.push(
           <Spacer
-            key={`before-${lesson[0]}`}
-            height={startOf(index) - startOf(next) - CARD_GAP}
+            key="after"
+            height={startOf(end) - startOf(next) - AFTER_LAST_CARD}
           />,
         );
       }
-      cards.push(
-        <CurriculumLesson
-          key={lesson[0]}
-          rows={{ ...shared, lessons }}
-          lesson={lesson}
-          posInSet={rows[index]!.lesson + 1}
-          setSize={lessons.length}
-        />,
-      );
-      next = index + 1;
-    }
-    if (next < end) {
-      // With nothing drawn after it, the spacer also leaves out the room
-      // under the last card, which the frame's own padding and edge give.
-      cards.push(
-        <Spacer
-          key="after"
-          height={startOf(end) - startOf(next) - AFTER_LAST_CARD}
-        />,
-      );
-    }
-    return [
-      <Spacer key={`skipped-${section.id}`} height={spacerBefore} />,
-      <CurriculumSectionBlock
-        key={section.id}
-        section={section}
-        sectionRef={
-          section.id === currentSectionId ? currentSectionRef : undefined
-        }
-        isOpen={isOpen}
-        completedLessons={completedLessons}
-        hasLessons={lessons.length > 0}
-        compact={false}
-        stickHeading={stickHeading}
-        skipOffScreen={false}
-        onToggle={onToggle}
-        onCollapseEnd={onCollapseEnd}
-      >
-        {end > heading + 1 ? (
-          <div role="list" className={LESSON_CARD_LIST_CLASS}>
-            {cards}
-          </div>
-        ) : null}
-      </CurriculumSectionBlock>,
-    ];
-  });
+      return [
+        <Spacer key={`skipped-${section.id}`} height={spacerBefore} />,
+        <CurriculumSectionBlock
+          key={section.id}
+          section={section}
+          sectionRef={
+            section.id === currentSectionId ? currentSectionRef : undefined
+          }
+          isOpen={isOpen}
+          completedLessons={completedLessons}
+          hasLessons={lessons.length > 0}
+          compact={false}
+          stickHeading={stickHeading}
+          skipOffScreen={false}
+          onToggle={onToggle}
+          onCollapseEnd={onCollapseEnd}
+        >
+          {end > heading + 1 ? (
+            <div role="list" className={LESSON_CARD_LIST_CLASS}>
+              {cards}
+            </div>
+          ) : null}
+        </CurriculumSectionBlock>,
+      ];
+    });
+    return { blocks, listEnd };
+  }, [
+    currentSectionId,
+    currentSectionRef,
+    drawnViews,
+    headingIndex,
+    indexes,
+    lessonRows,
+    onCollapseEnd,
+    onToggle,
+    rows,
+    scrollMargin,
+    sizes,
+    stickHeading,
+    total,
+    views,
+  ]);
 
   return (
     <>

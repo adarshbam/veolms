@@ -197,6 +197,9 @@ const DEFAULT_ROOT_ATTRIBUTES: Record<string, string> = {
 const PAGE_OWNED_ATTRIBUTES = new Set([
   "data-chat-page",
   "data-course-wizard-active",
+  "data-lesson-editor-depth",
+  "data-settings-rows",
+  "data-modal-dialog-open",
 ]);
 
 type InitialLayoutDomState = {

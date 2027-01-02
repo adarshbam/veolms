@@ -123,6 +123,20 @@ function useDiscussionRangeExtractor(
 }
 
 /**
+ * The key of the entry at an index, the same function for as long as the
+ * list is the same list. Handed another function, the virtualizer works
+ * out the place of every entry again, and an inline arrow was another one
+ * at every render: a lesson's 3,000 comments placed again for each letter
+ * typed in the comment box.
+ */
+function useEntryKey(entries: Comment[]) {
+  return useCallback(
+    (index: number) => getClientEntityId(entries[index]!),
+    [entries],
+  );
+}
+
+/**
  * The rows' ref, the same function from one render to the next. A new one
  * each render (an inline arrow) made React detach and attach it again on
  * every row of every render, and each attach had the virtualizer measure
@@ -224,6 +238,7 @@ function DiscussionViewportVirtualFeed({
     marginMeasuredRef,
   );
 
+  const getItemKey = useEntryKey(props.entries);
   const virtualizer = useVirtualizer<HTMLElement, Element>({
     count: props.entries.length,
     getScrollElement: () => viewportRef.current,
@@ -233,7 +248,7 @@ function DiscussionViewportVirtualFeed({
     // starts at the top and scrolls the page there.
     initialOffset: () => viewportRef.current?.scrollTop ?? 0,
     estimateSize: () => DISCUSSION_VIRTUAL_ESTIMATE_SIZE,
-    getItemKey: (index) => getClientEntityId(props.entries[index]!),
+    getItemKey,
     initialRect: { width: 1024, height: 768 },
     overscan: DISCUSSION_VIRTUAL_OVERSCAN,
     rangeExtractor,
@@ -428,6 +443,7 @@ function DiscussionWindowVirtualFeed(props: DiscussionVirtualFeedProps) {
     props.entries.length,
     marginMeasuredRef,
   );
+  const getItemKey = useEntryKey(props.entries);
   const virtualizer = useWindowVirtualizer({
     count: props.entries.length,
     // The list can mount while the page is already scrolled (a linked
@@ -435,7 +451,7 @@ function DiscussionWindowVirtualFeed(props: DiscussionVirtualFeedProps) {
     // starts at the top and scrolls the page there.
     initialOffset: () => (typeof window === "undefined" ? 0 : window.scrollY),
     estimateSize: () => DISCUSSION_VIRTUAL_ESTIMATE_SIZE,
-    getItemKey: (index) => getClientEntityId(props.entries[index]!),
+    getItemKey,
     initialRect: { width: 1024, height: 768 },
     overscan: DISCUSSION_VIRTUAL_OVERSCAN,
     rangeExtractor: useDiscussionRangeExtractor(
@@ -471,6 +487,7 @@ function DiscussionScrollportVirtualFeed(props: DiscussionVirtualFeedProps) {
     props.entries.length,
     marginMeasuredRef,
   );
+  const getItemKey = useEntryKey(props.entries);
   const virtualizer = useVirtualizer({
     count: props.entries.length,
     getScrollElement: getApplicationScrollElement,
@@ -479,7 +496,7 @@ function DiscussionScrollportVirtualFeed(props: DiscussionVirtualFeedProps) {
     // starts at the top and scrolls the page there.
     initialOffset: () => getApplicationScrollElement()?.scrollTop ?? 0,
     estimateSize: () => DISCUSSION_VIRTUAL_ESTIMATE_SIZE,
-    getItemKey: (index) => getClientEntityId(props.entries[index]!),
+    getItemKey,
     initialRect: { width: 1024, height: 768 },
     overscan: DISCUSSION_VIRTUAL_OVERSCAN,
     rangeExtractor: useDiscussionRangeExtractor(

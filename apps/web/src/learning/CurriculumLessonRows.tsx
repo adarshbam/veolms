@@ -285,8 +285,12 @@ interface CurriculumLessonProps {
   setSize?: number;
 }
 
-/** A lesson in whichever presentation the list uses. */
-export function CurriculumLesson({
+/**
+ * A lesson in whichever presentation the list uses. A memo: the windowed
+ * list renders at every row a scroll passes and hands each lesson the same
+ * `rows` as before, so the lessons already in the page are not gone through.
+ */
+export const CurriculumLesson = memo(function CurriculumLesson({
   rows,
   lesson,
   className,
@@ -355,7 +359,7 @@ export function CurriculumLesson({
       portalContainer={rows.portalContainer}
     />
   );
-}
+});
 
 function getLessonProgress(
   lessonProgress: Readonly<Record<number, number>>,

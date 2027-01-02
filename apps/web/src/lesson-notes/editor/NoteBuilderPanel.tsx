@@ -30,6 +30,7 @@ import {
   useStoredLayoutState,
 } from "../../components/lesson-editor/useStoredLayoutState";
 import type { NoteBuilderTarget } from "./NoteBuilderContext";
+import { RootMark } from "../../shell/rootMarks";
 
 /** The note rules a quiz must meet before the note can be published. */
 const NOTE_QUIZ_RULES =
@@ -232,6 +233,9 @@ export function NoteBuilderPanel({
                     : "bg-(--surface)"
                 }`}
               >
+                {inLessonEditor ? (
+                  <RootMark name="data-lesson-editor-depth" />
+                ) : null}
                 <div className="hidden lg:contents">
                   <ResizeGrip
                     {...resize.gripProps}
