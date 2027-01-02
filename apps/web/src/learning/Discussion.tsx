@@ -218,6 +218,7 @@ import {
   useLessonNoteEntries,
   useLessonThreadEntries,
 } from "./discussion/useLessonEntries";
+import { useSameList } from "./discussion/useSameList";
 
 type SetURLSearchParams = (
   nextInit?: URLSearchParams | ((prev: URLSearchParams) => URLSearchParams),
@@ -1407,25 +1408,30 @@ function DiscussionInner({
     noteDeepLinkTargetEntry
       ? noteDeepLinkTargetEntry
       : null;
-  const displayEntries = isNoteDeepLinkPending
-    ? visibleEntries.filter(
-        (entry) => getServerEntityId(entry) === noteDeepLinkId,
-      )
-    : noteSpotlightEntry
-      ? [
-          noteSpotlightEntry,
-          ...visibleEntries.filter(
-            (entry) => getServerEntityId(entry) !== noteDeepLinkId,
-          ),
-        ]
-      : spotlightEntry
+  // With a linked comment or note the list is put together here at each
+  // render. While it holds the same entries it is the same list, so that
+  // the virtual list is not given a new one every time.
+  const displayEntries = useSameList(
+    isNoteDeepLinkPending
+      ? visibleEntries.filter(
+          (entry) => getServerEntityId(entry) === noteDeepLinkId,
+        )
+      : noteSpotlightEntry
         ? [
-            spotlightEntry,
+            noteSpotlightEntry,
             ...visibleEntries.filter(
-              (entry) => getServerEntityId(entry) !== spotlightThreadId,
+              (entry) => getServerEntityId(entry) !== noteDeepLinkId,
             ),
           ]
-        : visibleEntries;
+        : spotlightEntry
+          ? [
+              spotlightEntry,
+              ...visibleEntries.filter(
+                (entry) => getServerEntityId(entry) !== spotlightThreadId,
+              ),
+            ]
+          : visibleEntries,
+  );
   const spotlightEntryClientId = spotlightEntry
     ? getClientEntityId(spotlightEntry)
     : null;
@@ -1441,6 +1447,30 @@ function DiscussionInner({
   const hasVisitorActed = useCallback(
     () => linkVisitorRef.current?.hasActed() ?? false,
     [],
+  );
+  // The same object from render to render: written out anew each time, it
+  // had the linked comment's card drawn again at every render of the
+  // discussion, and gave every card a new function to be rendered by.
+  const hasSpotlightEntry = Boolean(spotlightEntry);
+  const linkedHighlight = useMemo(
+    () =>
+      hasSpotlightEntry &&
+      spotlightLink.threadId === spotlightThreadId &&
+      !spotlightLink.cleared
+        ? {
+            replyId: spotlightLink.replyId,
+            viaEmail: spotlightLink.viaEmail,
+            hasVisitorActed,
+            onClear: clearSpotlightHighlight,
+          }
+        : null,
+    [
+      clearSpotlightHighlight,
+      hasSpotlightEntry,
+      hasVisitorActed,
+      spotlightLink,
+      spotlightThreadId,
+    ],
   );
   // The hold keeps the reply a link points at in view, once it has loaded
   // inside the comment, rather than the comment around it.
@@ -2899,18 +2929,7 @@ function DiscussionInner({
             }
             onNoteDeepLinkHandled={consumeNoteDeepLink}
             linkedThreadId={spotlightEntry ? spotlightThreadId : null}
-            linkedHighlight={
-              spotlightEntry &&
-              spotlightLink.threadId === spotlightThreadId &&
-              !spotlightLink.cleared
-                ? {
-                    replyId: spotlightLink.replyId,
-                    viaEmail: spotlightLink.viaEmail,
-                    hasVisitorActed,
-                    onClear: clearSpotlightHighlight,
-                  }
-                : null
-            }
+            linkedHighlight={linkedHighlight}
             highlightedThreadId={highlightedThreadId}
             highlightedNoteId={highlightedNoteId}
             linkedNoteId={noteSpotlightEntry ? noteDeepLinkId : null}
