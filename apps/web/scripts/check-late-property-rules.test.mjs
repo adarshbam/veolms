@@ -58,7 +58,8 @@ await test("registrations in the page's first stylesheet pass", async () => {
 await test("a registration in a stylesheet that arrives later fails, by name", async () => {
   const directory = await build({
     "styles-1.css": ".a{color:red}",
-    "lesson-2.css": '@property --fade{syntax:"<number>";inherits:true;initial-value:1}',
+    "lesson-2.css":
+      '@property --fade{syntax:"<number>";inherits:true;initial-value:1}',
   });
   try {
     await assert.rejects(

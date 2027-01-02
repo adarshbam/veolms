@@ -282,7 +282,8 @@ export function selectorPerChoice(selector) {
   const names = namesOf(beforeElement);
   if (!names || names.length > MOST_CHOICES) return null;
   return names.map(
-    (name) => `${text.slice(0, start)}${beforeElement}:where(${name})${element}`,
+    (name) =>
+      `${text.slice(0, start)}${beforeElement}:where(${name})${element}`,
   );
 }
 

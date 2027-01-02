@@ -56,9 +56,10 @@ await test("the pseudo-element stays last", () => {
     ".a > :is(.b, [data-x], span):where([data-x])::before",
     ".a > :is(.b, [data-x], span):where(span)::before",
   ]);
-  assert.deepEqual(selectorPerChoice(":is(.a:where([x]),.a:where([y])):before"), [
-    ":is(.a:where([x]),.a:where([y])):where(.a):before",
-  ]);
+  assert.deepEqual(
+    selectorPerChoice(":is(.a:where([x]),.a:where([y])):before"),
+    [":is(.a:where([x]),.a:where([y])):where(.a):before"],
+  );
 });
 
 await test("a choice that is a whole selector counts by its last part", () => {
@@ -74,7 +75,9 @@ await test("a choice that is a whole selector counts by its last part", () => {
 
 await test("choices inside choices are followed", () => {
   assert.deepEqual(
-    namesOf(":where(button, [data-s], :where(label, div):has(> [data-q])):not(.f)"),
+    namesOf(
+      ":where(button, [data-s], :where(label, div):has(> [data-q])):not(.f)",
+    ),
     ["button", "[data-s]", "label", "div"],
   );
 });

@@ -9,9 +9,7 @@ export function registeredProperties(css) {
 /** The stylesheets a page links from the start. */
 export function linkedStylesheets(html) {
   return [
-    ...html.matchAll(
-      /<link rel="stylesheet" href="\/assets\/([\w.-]+\.css)"/g,
-    ),
+    ...html.matchAll(/<link rel="stylesheet" href="\/assets\/([\w.-]+\.css)"/g),
   ].map((match) => match[1]);
 }
 
