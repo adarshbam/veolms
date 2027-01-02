@@ -59,3 +59,25 @@ export function copyPlayerStateToPage(slot: Element, main: Element): void {
     main.setAttribute(PAGE_PLAYER_STATE_ATTRIBUTE, words);
   }
 }
+
+/**
+ * Set on the page's main box while the player is installed in it. The
+ * slot's first-paint chrome and loader step aside then (learning.css); the
+ * rule used to find the player with a `:has()` on the main box.
+ */
+export const PAGE_PLAYER_INSTALLED_ATTRIBUTE = "data-lesson-player-installed";
+
+/**
+ * Moves the "installed" mark to the main box the player is in now, and
+ * returns that box (none when the player is not in a page).
+ */
+export function markPlayerInstalled(
+  host: Element | null,
+  marked: Element | null,
+): Element | null {
+  const main = host?.closest(".courses-main") ?? null;
+  if (main === marked) return marked;
+  marked?.removeAttribute(PAGE_PLAYER_INSTALLED_ATTRIBUTE);
+  main?.setAttribute(PAGE_PLAYER_INSTALLED_ATTRIBUTE, "");
+  return main;
+}

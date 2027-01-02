@@ -11,6 +11,7 @@ import {
   useAnchorPositionFallback,
   useAnchorRevealRelayout,
 } from "./useAnchorPositionFallback";
+import { markPlayerInstalled } from "./playerStateOnPage";
 import "../learning-feature.css";
 import { createPortal } from "react-dom";
 import { getPageFullscreenElement } from "@veolms/video-player";
@@ -190,6 +191,21 @@ export function PersistentLearningPlayerHost({
   presentation,
 }: PersistentLearningPlayerHostProps) {
   const hostRef = useRef<HTMLElement>(null);
+  // The page's main box says the player is installed in it, for the rules
+  // that used to look for the player with `:has()` (playerStateOnPage).
+  const markedMain = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    markedMain.current = markPlayerInstalled(
+      hostRef.current,
+      markedMain.current,
+    );
+  });
+  useLayoutEffect(
+    () => () => {
+      markedMain.current = markPlayerInstalled(null, markedMain.current);
+    },
+    [],
+  );
   // Over its slot by measurement where the stylesheet's anchor positioning
   // is not understood (Safari before 26); nothing elsewhere.
   useAnchorPositionFallback(

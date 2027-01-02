@@ -168,12 +168,11 @@ html[data-app-hydrated="false"] .learning-workspace__main {
 
 /* The prerendered anchor owns first-paint chrome + loader. Once React
    installs the persistent player, return the anchor to its transparent shell. */
-.courses-main:has([data-learning-persistent-player])
-  [data-learning-player-anchor] {
+.courses-main[data-lesson-player-installed] [data-learning-player-anchor] {
   background: transparent;
 }
 
-.courses-main:has([data-learning-persistent-player])
+.courses-main[data-lesson-player-installed]
   [data-learning-player-initial-loader] {
   display: none;
 }
