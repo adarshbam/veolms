@@ -38,17 +38,39 @@ const UNDERSCORE_EMPHASIS =
   /(?<![\p{L}\p{N}_@])(__|_)(?=[^\s_])([^\n]{0,1000}?[^\s_])\1(?![\p{L}\p{N}_])/gu;
 
 /**
+ * `[label](target)` becomes `label`, for each `opening` ("[label](") whose
+ * ")" comes within 2,000 characters. The ")" is looked for once, not again
+ * for every opening, so 25,000 openings without one cost no more than one.
+ */
+function keepLabels(text: string, opening: RegExp): string {
+  let kept = "";
+  let done = 0;
+  let close = -1;
+  for (const found of text.matchAll(opening)) {
+    const target = found.index + found[0].length;
+    // Inside a target already taken: "[a]([b](c)" keeps "a".
+    if (found.index < done) continue;
+    if (close < target) close = text.indexOf(")", target);
+    if (close === -1) break;
+    if (close - target > 2000) continue;
+    kept += text.slice(done, found.index) + found[1];
+    done = close + 1;
+  }
+  return kept + text.slice(done);
+}
+
+/**
  * Discussion text parsing and serialization utilities
  */
 export function extractPlainText(content: string): string {
   if (!content) return "";
 
-  // Notes run to 100k characters: each of these three stops at the next
-  // opening bracket (or a bound), so a run of them is not read over and over.
-  return content
-    .replace(/<[^<>]*>/g, " ")
-    .replace(/!\[([^[\]]*)\]\([^)]{0,2000}\)/g, "$1")
-    .replace(/\[([^[\]]+)\]\([^)]{0,2000}\)/g, "$1")
+  // Notes run to 100k characters: the tags stop at the next opening bracket
+  // and the links look for their ")" once, so a run of them is not read
+  // over and over.
+  const tagless = content.replace(/<[^<>]*>/g, " ");
+  const pictureless = keepLabels(tagless, /!\[([^[\]]*)\]\(/g);
+  return keepLabels(pictureless, /\[([^[\]]+)\]\(/g)
     .replace(/^#{1,6}\s+/gm, "")
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/`([^`]+)`/g, "$1")
