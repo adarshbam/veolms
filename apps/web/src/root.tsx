@@ -198,6 +198,7 @@ const PAGE_OWNED_ATTRIBUTES = new Set([
   "data-chat-page",
   "data-course-wizard-active",
   "data-lesson-editor-depth",
+  "data-settings-rows",
 ]);
 
 type InitialLayoutDomState = {

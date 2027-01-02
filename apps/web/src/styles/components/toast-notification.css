@@ -99,9 +99,10 @@
 }
 
 /* Settings rows keep their fields and buttons on the right: there the message
-   stands at the left, over the rows' words, so that it covers no button. */
+   stands at the left, over the rows' words, so that it covers no button. Each
+   such row's form holds the mark on the root (shell/rootMarks.ts). */
 @media (min-width: 769px) {
-  body:has([data-settings-row-form]) .toast-notification {
+  :root[data-settings-rows] .toast-notification {
     right: auto;
     left: calc(var(--sidebar-width) + 48px);
   }

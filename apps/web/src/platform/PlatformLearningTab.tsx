@@ -6,6 +6,7 @@ import { Button } from "../components/Button";
 import { inputClass } from "../components/formStyles";
 import { SettingRow } from "../settings/SettingsControls";
 import { PlatformSettingsStatus } from "./PlatformSettingsStatus";
+import { RootMark } from "../shell/rootMarks";
 import { usePlatformSettingsEditor } from "./usePlatformSettingsEditor";
 
 // A form's control drops under its text on a phone, as in Platform > AI.
@@ -98,6 +99,7 @@ export function PlatformLearningTab({
                 );
               }}
             >
+              <RootMark name="data-settings-rows" />
               <input
                 id={inputId}
                 type="number"
