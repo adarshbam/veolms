@@ -1,6 +1,7 @@
 import { WarningCircleIcon as WarningCircle } from "@phosphor-icons/react/WarningCircle";
 import { XIcon as X } from "@phosphor-icons/react/X";
 import { useEffect, useRef } from "react";
+import { useLockPageScroll } from "../components/layers/pageScrollLock";
 import { useBackDismiss } from "../navigation/useBackDismiss";
 
 interface LearningSessionConflictDialogProps {
@@ -23,6 +24,8 @@ export function LearningSessionConflictDialog({
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useBackDismiss({ open: true, onDismiss: onCancel });
+  // The page behind stays still, without a rule that searches the page.
+  useLockPageScroll();
 
   useEffect(() => {
     const dialog = dialogRef.current;

@@ -13,6 +13,7 @@ import type { UserAvatar } from "@veolms/contracts";
 
 import { GoogleBrandIcon } from "../auth/SocialBrandIcons";
 import { ResponsiveAvatar } from "../components/ResponsiveAvatar";
+import { useLockPageScroll } from "../components/layers/pageScrollLock";
 import { useBackdropPress } from "../components/layers/useBackdropPress";
 import { useBackDismiss } from "../navigation/useBackDismiss";
 
@@ -176,6 +177,8 @@ export function AvatarStylePicker({
     if (open && !dialog.open) dialog.showModal();
     if (!open && dialog.open) dialog.close();
   }, [open]);
+  // The page behind stays still, without a rule that searches the page.
+  useLockPageScroll(open);
 
   useEffect(() => {
     // Only initialize when dialog transitions from closed to open

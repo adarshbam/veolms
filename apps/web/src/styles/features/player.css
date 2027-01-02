@@ -1,7 +1,3 @@
-html:has(.learning-session-dialog[open]) {
-  overflow: hidden;
-}
-
 .learning-session-dialog {
   position: fixed;
   /* centred inside the screen's safe area */
