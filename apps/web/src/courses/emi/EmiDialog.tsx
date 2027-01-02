@@ -80,7 +80,7 @@ function EmiPlan({ titleId, offer, sections, onPay, onClose }: EmiPlanProps) {
             {rupees(today.amount)}
           </p>
           {opensNow ? (
-            <p className="m-0 mt-3 flex items-start gap-2.5 text-[0.9375rem] text-(--accent-ink,var(--accent))">
+            <p className="m-0 mt-3 flex items-start gap-2.5 text-[0.9375rem] font-semibold text-(--accent-ink,var(--accent))">
               <LockSimpleOpen
                 size={20}
                 className="shrink-0"
