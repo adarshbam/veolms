@@ -1,11 +1,15 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { LockSimpleOpenIcon as LockSimpleOpen } from "@phosphor-icons/react/LockSimpleOpen";
 import { XIcon as X } from "@phosphor-icons/react/X";
 import type { EmiOffer, EmiPart } from "@veolms/contracts";
 import { Button } from "../../components/Button";
 import { ModalOverlay } from "../../components/layers/ModalOverlay";
-import { Drawer, DrawerContent } from "../../components/ui/drawer";
+import {
+  Drawer,
+  DrawerContent,
+  type DrawerDismissThen,
+} from "../../components/ui/drawer";
 import { useIsPhone } from "../../home/learner/useIsPhone";
 import { formatPriceWithCurrency } from "../overview/coursePriceFormat";
 import { emiDueParts, emiPartSections, type EmiSection } from "./emi";
@@ -168,6 +172,10 @@ export default function EmiDialog(props: Omit<EmiPlanProps, "titleId">) {
   const phone = useIsPhone();
   const [open, setOpen] = useState(true);
   const { onClose } = props;
+  // Paying goes on once the window's Back entry is gone: left to close by
+  // itself, its step back took away the sign-in that the press had opened.
+  const dismissThenRef = useRef<DrawerDismissThen>(null);
+  const onPay = () => dismissThenRef.current?.(props.onPay);
 
   if (phone)
     return (
@@ -179,6 +187,7 @@ export default function EmiDialog(props: Omit<EmiPlanProps, "titleId">) {
           if (!next) onClose();
         }}
         showSwipeHandle
+        dismissThenRef={dismissThenRef}
       >
         <DrawerContent
           aria-labelledby={titleId}
@@ -187,6 +196,7 @@ export default function EmiDialog(props: Omit<EmiPlanProps, "titleId">) {
           <EmiPlan
             {...props}
             titleId={titleId}
+            onPay={onPay}
             onClose={() => setOpen(false)}
           />
         </DrawerContent>
@@ -200,9 +210,10 @@ export default function EmiDialog(props: Omit<EmiPlanProps, "titleId">) {
       aria-modal="true"
       aria-labelledby={titleId}
       onClose={onClose}
+      dismissThenRef={dismissThenRef}
     >
       <div className="flex max-h-[calc(100dvh-2rem-var(--app-inset-top)-var(--app-inset-bottom))] w-full max-w-md flex-col overflow-hidden rounded-3xl bg-(--card-surface,var(--surface)) text-(--text) shadow-[var(--surface-frame-edge-shadow),var(--card-floating-shadow)]">
-        <EmiPlan {...props} titleId={titleId} />
+        <EmiPlan {...props} titleId={titleId} onPay={onPay} />
       </div>
     </ModalOverlay>,
     document.body,
