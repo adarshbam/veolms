@@ -60,7 +60,11 @@ import type {
   ReplyCreationRecord,
   ThreadCreationRecord,
 } from "./interaction-creation-coordinator";
-import { isInfiniteCacheData } from "./paginated-cache";
+import {
+  isInfiniteCacheData,
+  projectInfinitePages,
+  projectItems,
+} from "./paginated-cache";
 import type { InfiniteData } from "@tanstack/react-query";
 import { flattenReplyPages, getReplyTotalCount } from "./reply-pagination";
 import { readAccountCopy } from "../accountSessionCopies";
@@ -647,6 +651,26 @@ export function mergeRepliesWithCreationRecords(
   };
 }
 
+/**
+ * A page of threads with what is local to this tab (a like, an edit, a
+ * deleted reply not yet at the server) laid over each one. The page itself
+ * when there is nothing to lay over any of them.
+ */
+function projectThreadsPage<TPage extends { threads: LearningThreadEntity[] }>(
+  page: TPage,
+): TPage {
+  const threads = projectItems(page.threads, projectThreadLocalState);
+  return threads === page.threads ? page : { ...page, threads };
+}
+
+/** The same for a page of notes. */
+function projectNotesPage<TPage extends { notes: LearningNoteCacheItem[] }>(
+  page: TPage,
+): TPage {
+  const notes = projectItems(page.notes, projectNoteLocalState);
+  return notes === page.notes ? page : { ...page, notes };
+}
+
 export function useLessonThreads(
   courseId: string,
   lessonId: string,
@@ -699,14 +723,13 @@ export function useLessonThreads(
   useOptimisticDeletionRevision();
   return {
     ...result,
+    // Projected on every render, as before: an edit or a like changes what
+    // the projection gives without a word to this hook (only deletions
+    // tell, above), so a result kept from the last render could be out of
+    // date. What is kept is every thread, page and list the projection
+    // leaves as it found them.
     data: result.data
-      ? {
-          ...result.data,
-          pages: result.data.pages.map((page) => ({
-            ...page,
-            threads: page.threads.map(projectThreadLocalState),
-          })),
-        }
+      ? projectInfinitePages(result.data, projectThreadsPage)
       : result.data,
   };
 }
@@ -861,14 +884,10 @@ export function useHubThreads(
   useOptimisticDeletionRevision();
   return {
     ...result,
+    // Projected on every render and kept where unchanged: see
+    // `useLessonThreads`.
     data: result.data
-      ? {
-          ...result.data,
-          pages: result.data.pages.map((page) => ({
-            ...page,
-            threads: page.threads.map(projectThreadLocalState),
-          })),
-        }
+      ? projectInfinitePages(result.data, projectThreadsPage)
       : result.data,
   };
 }
@@ -1130,14 +1149,10 @@ export function useUserNotes(
   useOptimisticDeletionRevision();
   return {
     ...result,
+    // Projected on every render and kept where unchanged: see
+    // `useLessonThreads`.
     data: result.data
-      ? {
-          ...result.data,
-          pages: result.data.pages.map((page) => ({
-            ...page,
-            notes: page.notes.map(projectNoteLocalState),
-          })),
-        }
+      ? projectInfinitePages(result.data, projectNotesPage)
       : result.data,
   };
 }
