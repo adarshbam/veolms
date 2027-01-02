@@ -2,8 +2,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  PAGE_PLAYER_INSTALLED_ATTRIBUTE,
   PAGE_PLAYER_STATE_ATTRIBUTE,
   copyPlayerStateToPage,
+  markPlayerInstalled,
   playerStateWords,
   type PlayerState,
 } from "./playerStateOnPage.ts";
@@ -90,4 +92,32 @@ await test("the attribute goes away with the last state", () => {
   marks.length = 0;
   copyPlayerStateToPage(p.slot, p.main);
   assert.equal(p.words(), undefined);
+});
+
+await test("the installed mark follows the player from one main box to another", () => {
+  const box = () => {
+    const attributes = new Set<string>();
+    return {
+      attributes,
+      setAttribute: (name: string) => attributes.add(name),
+      removeAttribute: (name: string) => attributes.delete(name),
+    };
+  };
+  const first = box();
+  const second = box();
+  const hostIn = (main: unknown) =>
+    ({ closest: () => main }) as unknown as Element;
+
+  let marked = markPlayerInstalled(hostIn(first), null);
+  assert.equal(marked, first as unknown as Element);
+  assert.ok(first.attributes.has(PAGE_PLAYER_INSTALLED_ATTRIBUTE));
+
+  marked = markPlayerInstalled(hostIn(second), marked);
+  assert.ok(!first.attributes.has(PAGE_PLAYER_INSTALLED_ATTRIBUTE));
+  assert.ok(second.attributes.has(PAGE_PLAYER_INSTALLED_ATTRIBUTE));
+
+  // The player is gone: no box keeps the mark.
+  marked = markPlayerInstalled(null, marked);
+  assert.equal(marked, null);
+  assert.ok(!second.attributes.has(PAGE_PLAYER_INSTALLED_ATTRIBUTE));
 });
