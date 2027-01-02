@@ -167,9 +167,13 @@
 
   /* The stand-in for the lesson page draws its own two cards over the page
      being left. The shell's edge highlight still outlines that page's
-     full-width frame and would run across the gutter. */
+     full-width frame and would run across the gutter.
+     "Not split" is asked first and the search for the stand-in last: a
+     browser stops at the first part of a selector that fails, so on a split
+     shell (the lesson page itself) the whole page is not searched for a
+     stand-in each time an element is added to it. */
   :root[data-content-layout="framed"]
-    .courses-app:has([data-learning-expand-sheet-active]):not(
+    .courses-app:not(
       :is(
         [data-split-frame],
         :root[data-split-frame-prerendered]
@@ -177,12 +181,12 @@
         :root[data-split-frame-prerendered="awaited"][data-app-hydrated="false"]
           *
       )
-    )::after {
+    ):has([data-learning-expand-sheet-active])::after {
     content: none;
   }
 
   :root[data-content-layout="framed"]
-    .courses-app:has([data-learning-expand-sheet-active]):not(
+    .courses-app:not(
       :is(
         [data-split-frame],
         :root[data-split-frame-prerendered]
@@ -190,7 +194,7 @@
         :root[data-split-frame-prerendered="awaited"][data-app-hydrated="false"]
           *
       )
-    )
+    ):has([data-learning-expand-sheet-active])
     > [data-frame-edge="shell"] {
     display: none;
   }
