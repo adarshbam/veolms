@@ -133,3 +133,136 @@ test("a very slow connection is not called offline, and the page opens", async (
   await opened(page, next);
   expect(saidOffline).toBe(false);
 });
+
+const youButton = (page: Page) =>
+  page.getByRole("button", { name: /^You: open navigation/u });
+const youSheet = (page: Page) =>
+  page.getByRole("dialog", { name: "Profile and navigation" });
+
+/** A learner's Home on a phone, settled. */
+async function onHomeWithAPhone(page: Page, academy: Academy) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await academy.signedInLearner();
+  await page.goto("/");
+  await expect(youButton(page)).toBeVisible();
+  await page.waitForLoadState("networkidle");
+}
+
+const NOTIFICATIONS_FILE = /\/src\/notifications\/NotificationsDrawer\./u;
+
+test("notifications never opened before open without internet, fetched once the page was quiet", async ({
+  page,
+  context,
+  academy,
+}) => {
+  const fetched = page.waitForEvent("requestfinished", {
+    predicate: (request) => NOTIFICATIONS_FILE.test(request.url()),
+    timeout: 45_000,
+  });
+  await onHomeWithAPhone(page, academy);
+  // With everything that file needs in its turn.
+  await page.evaluate((url) => import(url), (await fetched).url());
+
+  await context.setOffline(true);
+  await youButton(page).click();
+  await youSheet(page)
+    .getByRole("link", { name: /^Notifications/u })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Notifications" }),
+  ).toBeVisible();
+});
+
+test("notifications never opened before say they need the internet, and the page stays", async ({
+  page,
+  context,
+  academy,
+}) => {
+  const needs = "Notifications need the internet.";
+  const bell = youSheet(page).getByRole("link", { name: /^Notifications/u });
+  // Left before they could be fetched ahead.
+  await page.route(NOTIFICATIONS_FILE, (route) =>
+    route.abort("connectionfailed"),
+  );
+  await onHomeWithAPhone(page, academy);
+  await youButton(page).click();
+  await expect(bell).toBeVisible();
+
+  await context.setOffline(true);
+  await bell.click();
+  await expect(says(page, needs)).toBeVisible();
+  await expect(youButton(page)).toBeVisible();
+  await page.getByRole("button", { name: "Dismiss notification" }).click();
+  await expect(says(page, needs)).toBeHidden();
+
+  await page.unroute(NOTIFICATIONS_FILE);
+  await context.setOffline(false);
+  await expect(says(page, "Back online")).toBeVisible();
+  await youButton(page).click();
+  await bell.click();
+  await expect(
+    page.getByRole("dialog", { name: "Notifications" }),
+  ).toBeVisible();
+});
+
+test("the phone's menu, tapped without internet before it was loaded, opens once it is back", async ({
+  page,
+  academy,
+}) => {
+  const menuFiles = /\/src\/(?:components\/ui\/drawer|shell\/ProfileMenu)\./u;
+  await page.route(menuFiles, (route) => route.abort("connectionfailed"));
+  await onHomeWithAPhone(page, academy);
+  await page.route(INTERNET, (route) => route.abort("connectionfailed"));
+
+  await youButton(page).click();
+  await expect(says(page, "This menu needs the internet.")).toBeVisible();
+  await expect(youButton(page)).toBeVisible();
+
+  await page.unroute(INTERNET);
+  await page.unroute(menuFiles);
+  await youButton(page).click();
+  await expect(youSheet(page)).toBeVisible();
+});
+
+test("a small menu inside the phone's menu, held without internet, leaves that menu open", async ({
+  page,
+  context,
+  academy,
+}) => {
+  await onHomeWithAPhone(page, academy);
+  await youButton(page).click();
+  const settings = youSheet(page).getByRole("button", {
+    name: "Open settings",
+  });
+  await expect(settings).toBeVisible();
+
+  await context.setOffline(true);
+  await settings.click({ button: "right" });
+  await expect(page.getByText("This menu needs the internet.")).toBeVisible();
+  await expect(youSheet(page)).toBeVisible();
+
+  await context.setOffline(false);
+  await settings.click({ button: "right" });
+  await expect(
+    page.getByRole("menuitem", { name: "Appearance" }),
+  ).toBeVisible();
+});
+
+test("a file that fails just as the internet goes does not reload the page", async ({
+  page,
+  academy,
+}) => {
+  await onHomeWithAPhone(page, academy);
+  const reloaded = page.waitForEvent("framenavigated", { timeout: 6_000 }).then(
+    () => true,
+    () => false,
+  );
+  await page.route(INTERNET, (route) => route.abort("connectionfailed"));
+  // What the built app sends itself when a file cannot be loaded.
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("vite:preloadError", { cancelable: true }));
+  });
+
+  await expect(says(page, OFFLINE)).toBeVisible();
+  expect(await reloaded).toBe(false);
+});

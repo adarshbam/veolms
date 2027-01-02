@@ -100,6 +100,30 @@ async function told(ids: readonly string[]) {
     .filter(({ ticketId }) => ids.includes(ticketId));
 }
 
+const settingsAdmin = await signedUpLearner(flow, "ob_settings");
+{
+  const id = crypto.randomUUID();
+  await flow.database
+    .insertInto("roles")
+    .values({ id, name: `settings_${Date.now()}` })
+    .execute();
+  const permission = await flow.database
+    .selectFrom("permissions")
+    .select("id")
+    .where("permission_key", "=", "platform.settings.update")
+    .executeTakeFirstOrThrow();
+  await flow.database
+    .insertInto("role_permissions")
+    .values({ role_id: id, permission_id: permission.id, effect: "allow" })
+    .execute();
+  await flow.database
+    .insertInto("user_roles")
+    .values({ user_id: settingsAdmin.userId, role_id: id })
+    .execute();
+  // Written past the app, which may have read their roles a moment ago.
+  clearAllCaches();
+}
+
 test("only an admin sets owners, a backup and who is away", async () => {
   const people = { userIds: [owner.userId], backupId: backup.userId };
   assert.equal((await owner.client.get(ROUTE)).status, 200);
@@ -128,30 +152,6 @@ test("only an admin sets owners, a backup and who is away", async () => {
     routes: [{ category: "video", ...people }],
   });
 });
-
-const settingsAdmin = await signedUpLearner(flow, "ob_settings");
-{
-  const id = crypto.randomUUID();
-  await flow.database
-    .insertInto("roles")
-    .values({ id, name: `settings_${Date.now()}` })
-    .execute();
-  const permission = await flow.database
-    .selectFrom("permissions")
-    .select("id")
-    .where("permission_key", "=", "platform.settings.update")
-    .executeTakeFirstOrThrow();
-  await flow.database
-    .insertInto("role_permissions")
-    .values({ role_id: id, permission_id: permission.id, effect: "allow" })
-    .execute();
-  await flow.database
-    .insertInto("user_roles")
-    .values({ user_id: settingsAdmin.userId, role_id: id })
-    .execute();
-  // Written past the app, which may have read their roles a moment ago.
-  clearAllCaches();
-}
 
 test("an admin outside support sets owners, and a stale screen changes nothing", async () => {
   const { client } = settingsAdmin;
@@ -300,6 +300,79 @@ test("an outage many people report makes every ticket and one notification", asy
     second.push(id);
   }
   assert.ok((await told(second)).some(({ reports }) => reports === 3));
+  // Two problems in one lesson are two outages, though most words are shared.
+  const reportAll = async (
+    label: string,
+    content: string | ((number: number) => string),
+  ) => {
+    const ids: string[] = [];
+    for (let number = 1; number <= 3; number += 1) {
+      const person = await signedUpLearner(flow, `ob_${label}${number}`);
+      const words = typeof content === "string" ? content : content(number);
+      ids.push((await report(person.client, words, "payment")).id);
+    }
+    return (await told(ids)).filter(({ type }) => type === "support.assigned");
+  };
+  await reportAll("mute", "The video in React Hooks lesson 3 has no sound");
+  const stops = await reportAll(
+    "halt",
+    "The video in React Hooks lesson 3 stops",
+  );
+  assert.deepEqual(
+    stops.map(({ reports }) => reports),
+    [undefined, undefined, 3],
+    "the second problem is told of on its own",
+  );
+  // The player's Report button writes every report with the same first
+  // lines: three different errors are not one outage, the same error is.
+  const playerReport = (
+    [code, message]: readonly [string, string],
+    httpStatus?: number,
+  ) =>
+    [
+      "Video error reported by the learner from the player.",
+      "",
+      "Lesson: React Hooks lesson 3",
+      "Page: /learn/react-hooks/lecture-3",
+      `Error: ${code} (playback): ${message}`,
+      ...(httpStatus ? [`HTTP status: ${httpStatus}`] : []),
+      "",
+      "The screenshot and the full request list are attached (video-report.json).",
+    ].join("\n");
+  const errors = [
+    ["MEDIA_DECODE", "The video could not be decoded"],
+    ["NETWORK_TIMEOUT", "The video did not arrive in time"],
+    ["KEY_REFUSED", "The video's key was refused"],
+  ] as const;
+  const different = await reportAll("perr", (number) =>
+    playerReport(errors[number - 1]!),
+  );
+  assert.deepEqual(
+    different.map(({ reports }) => reports),
+    [undefined, undefined, undefined],
+    "three different player errors are three problems",
+  );
+  // One code stands for every refused request: the server's answer tells
+  // a 403, a 404 and a 500 apart.
+  const refused = ["SHAKA_1001", "The video could not be loaded"] as const;
+  const answers = await reportAll("pstatus", (number) =>
+    playerReport(refused, [403, 404, 500][number - 1]),
+  );
+  assert.deepEqual(
+    answers.map(({ reports }) => reports),
+    [undefined, undefined, undefined],
+    "one code with three different server answers is three problems",
+  );
+  const sameAnswer = await reportAll("p500", playerReport(refused, 500));
+  assert.ok(
+    sameAnswer.some(({ reports }) => reports !== undefined),
+    "the same server answer from many is one outage",
+  );
+  const same = await reportAll("psame", playerReport(errors[0]));
+  assert.ok(
+    same.some(({ reports }) => reports !== undefined),
+    "the same player error from many is one outage",
+  );
   // Another problem in the same minutes is told of as usual.
   const other = await report(
     learner.client,

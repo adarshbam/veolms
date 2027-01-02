@@ -37,13 +37,17 @@ import { academyThemes } from "./themes";
 import type { NavigateTo } from "./routing/navigation";
 import { PrefetchRoute } from "./routing/PrefetchRoute";
 import {
+  loadLogoutConfirmModal,
   LogoutConfirmModal,
+  loadNotificationsDrawer,
   NotificationsDrawer,
   Drawer,
   DrawerContent,
   DrawerTitle,
   DrawerDescription,
+  loadReadingModeQuickMenu,
   ReadingModeQuickMenu,
+  loadSettingsQuickMenu,
   SettingsQuickMenu,
   loadMobileSheetModules,
 } from "./shell/academyLazyPages";
@@ -61,9 +65,9 @@ import { SidebarProfileButton } from "./shell/SidebarProfileButton";
 import { SidebarAppearanceDock } from "./shell/SidebarAppearanceDock";
 import { AskFirstHost } from "./shell/askFirst";
 import { ShellMainFrame } from "./shell/ShellMainFrame";
-import { getNavigationIconColor } from "./shell/navigation";
 import { MobileBottomNavigation } from "./shell/MobileBottomNavigation";
 import { MobileSheetProfile } from "./shell/MobileSheetProfile";
+import { PartOnTap } from "./lib/lazy-part";
 import { MobileSheetProfileMenu } from "./shell/MobileSheetProfileMenu";
 import { MobileSheetAppearance } from "./shell/MobileSheetAppearance";
 import { useShellWorkspaceState } from "./shell/hooks/useShellWorkspaceState";
@@ -626,6 +630,7 @@ export function CoursesPage({
     logoutConfirmOpen,
     setMobileMenuOpen,
     mobileNavigationSheetMounted,
+    setMobileNavigationSheetMounted,
     pendingMobileMenuOpen,
     setPendingMobileMenuOpen,
     profileMenuSurfaceMounted,
@@ -633,6 +638,7 @@ export function CoursesPage({
     pendingProfileMenuOpen,
     setPendingProfileMenuOpen,
     setLogoutModalMounted,
+    setNotice,
     authUserFetched,
     activeUser,
     isAuthenticated,
@@ -646,6 +652,7 @@ export function CoursesPage({
 
   const { settingsWarmed } = useShellWarmUpEffects({
     compactNavigation,
+    isAuthenticated,
     isGuest: !isAuthenticated && !accountStatusUnknown,
     mobileMenuOpen,
     mobileNavigationSheetMounted,
@@ -765,7 +772,6 @@ export function CoursesPage({
     mobileMenuOpen,
     setMobileMenuOpen,
     mobileNavigationSheetMounted,
-    setMobileNavigationSheetMounted,
     setPendingMobileMenuOpen,
     setMobilePaletteMenu,
     setMobileMenuCollapsedSnapPoint,
@@ -1410,7 +1416,6 @@ export function CoursesPage({
                 shellProfileSubtitle={shellProfileSubtitle}
                 profileMenu={profileMenu}
                 profileMenuSurfaceMounted={profileMenuSurfaceMounted}
-                setProfileMenuSurfaceMounted={setProfileMenuSurfaceMounted}
                 setPendingProfileMenuOpen={setPendingProfileMenuOpen}
                 setProfileMenu={setProfileMenu}
                 shellProfileAvatarUrl={shellProfileAvatarUrl}
@@ -1448,6 +1453,7 @@ export function CoursesPage({
                 displayedAcademyTheme={displayedAcademyTheme}
                 readingModeEnabled={readingModeEnabled}
                 readingModeMenu={readingModeMenu}
+                setNotice={setNotice}
                 showReadingModeMenu={showReadingModeMenu}
                 openReadingModeMenu={openReadingModeMenu}
                 page={page}
@@ -1472,7 +1478,15 @@ export function CoursesPage({
                 changeAppearanceMode={changeAppearanceMode}
               />
               {settingsQuickMenuLoaded && (
-                <Suspense fallback={null}>
+                <PartOnTap
+                  open={settingsQuickMenu === "desktop"}
+                  load={loadSettingsQuickMenu}
+                  needsInternet="This menu needs the internet."
+                  onNotLoaded={(message) => {
+                    setSettingsQuickMenu(null);
+                    setNotice(message);
+                  }}
+                >
                   <SettingsQuickMenu
                     id="desktop-settings-quick-menu"
                     // Rounded rows and a tighter heading inside the menu's
@@ -1489,7 +1503,7 @@ export function CoursesPage({
                     onNavigate={navigateSettingsQuickMenu}
                     showSignedInTabs={isAuthenticated}
                   />
-                </Suspense>
+                </PartOnTap>
               )}
             </div>
           </aside>
@@ -1519,7 +1533,6 @@ export function CoursesPage({
       <ShellDragSurface />
       <AskFirstHost />
       <ShellMainFrame
-        itemTone={getNavigationIconColor(activeSection, sidebarPreferences)}
         mainScrollportRef={mainScrollportRef}
         onDeepGround={onDeepGround}
         renderMain={renderMain}
@@ -1621,7 +1634,15 @@ export function CoursesPage({
                     />
                   )}
                   {settingsQuickMenuLoaded && (
-                    <Suspense fallback={null}>
+                    <PartOnTap
+                      open={settingsQuickMenu === "mobile"}
+                      load={loadSettingsQuickMenu}
+                      needsInternet="This menu needs the internet."
+                      onNotLoaded={(message) => {
+                        setSettingsQuickMenu(null);
+                        setNotice(message);
+                      }}
+                    >
                       <SettingsQuickMenu
                         id="mobile-settings-quick-menu"
                         className="settings-quick-menu--mobile absolute! right-3 bottom-[calc(68px_+_var(--app-viewport-safe-area-bottom))] left-auto z-[190]! w-[min(250px,calc(100vw_-_24px))]! min-w-[min(200px,calc(100vw_-_24px))]! max-h-[calc(100dvh_-_92px_-_var(--app-inset-top))] overflow-y-auto"
@@ -1634,17 +1655,25 @@ export function CoursesPage({
                         onNavigate={navigateSettingsQuickMenu}
                         showSignedInTabs={isAuthenticated}
                       />
-                    </Suspense>
+                    </PartOnTap>
                   )}
                   {readingModeMenu === "mobile" && (
-                    <Suspense fallback={null}>
+                    <PartOnTap
+                      open
+                      load={loadReadingModeQuickMenu}
+                      needsInternet="This menu needs the internet."
+                      onNotLoaded={(message) => {
+                        setReadingModeMenu(null);
+                        setNotice(message);
+                      }}
+                    >
                       <ReadingModeQuickMenu
                         id="mobile-reading-mode-quick-settings"
                         className="reading-mode-quick-menu--mobile"
                         preferences={readingModePreferences}
                         onChange={updateReadingMode}
                       />
-                    </Suspense>
+                    </PartOnTap>
                   )}
                 </>
               }
@@ -1757,25 +1786,41 @@ export function CoursesPage({
       ) : null}
 
       {notificationsOpen ? (
-        <Suspense fallback={null}>
+        <PartOnTap
+          open
+          load={loadNotificationsDrawer}
+          needsInternet="Notifications need the internet."
+          onNotLoaded={(message) => {
+            closeNotifications();
+            setNotice(message);
+          }}
+        >
           <NotificationsDrawer
             open
             onClose={closeNotifications}
             onNavigate={onNavigatePage}
             setNotice={setNotice}
           />
-        </Suspense>
+        </PartOnTap>
       ) : null}
 
       {logoutModalMounted ? (
-        <Suspense fallback={null}>
+        <PartOnTap
+          open={logoutConfirmOpen}
+          load={loadLogoutConfirmModal}
+          needsInternet="Logging out needs the internet."
+          onNotLoaded={(message) => {
+            setLogoutConfirmOpen(false);
+            setNotice(message);
+          }}
+        >
           <LogoutConfirmModal
             isOpen={logoutConfirmOpen}
             isPending={isSigningOut}
             onClose={() => setLogoutConfirmOpen(false)}
             onConfirm={() => void signOutAfterSync()}
           />
-        </Suspense>
+        </PartOnTap>
       ) : null}
 
       {notice && (

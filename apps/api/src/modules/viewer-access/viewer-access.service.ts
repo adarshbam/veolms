@@ -1,12 +1,13 @@
 import type { Database } from "@veolms/database";
 import type { Kysely } from "kysely";
-import type {
-  CourseAccessEnrollment,
-  CourseAccessListResponse,
-  CourseAccessProgress,
-  CourseAccessResponse,
-  CourseAccessResume,
-  CourseAccessSummary,
+import {
+  wholeCourseProgress,
+  type CourseAccessEnrollment,
+  type CourseAccessListResponse,
+  type CourseAccessProgress,
+  type CourseAccessResponse,
+  type CourseAccessResume,
+  type CourseAccessSummary,
 } from "@veolms/contracts";
 
 import { AppError } from "../../lib/errors.ts";
@@ -17,6 +18,7 @@ import {
   type CourseAccessScope,
 } from "../access/index.ts";
 import { hasAcademyPermission } from "../authorization/index.ts";
+import { actsAsCourseCreator } from "../authorization/course-creator.ts";
 import type { EnrollmentService } from "../commerce/index.ts";
 import { toOrderPaymentMethod } from "../commerce/orders/order.mapper.ts";
 import {
@@ -117,7 +119,7 @@ export function createViewerAccessService({
         row.courseId,
         {
           progress: {
-            percent: Math.min(100, Math.max(0, Math.round(row.progress))),
+            percent: wholeCourseProgress(row.progress),
             started: row.progress > 0 || row.lastAccessedAt !== null,
             lastAccessedAt: row.lastAccessedAt?.toISOString() ?? null,
           },
@@ -262,7 +264,9 @@ export function createViewerAccessService({
     holdsGrant: boolean,
   ): Promise<boolean> {
     if (!user) return false;
-    if (holdsGrant || creatorId === user.id) return true;
+    if (holdsGrant || actsAsCourseCreator({ creator_id: creatorId }, user)) {
+      return true;
+    }
     return await hasAcademyPermission(database, user.id, "discussion.read");
   }
 

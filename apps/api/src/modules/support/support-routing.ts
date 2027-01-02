@@ -3,6 +3,7 @@ import { sql } from "kysely";
 
 import { httpError } from "../../lib/errors.ts";
 import { listPlatformPermissionHolders } from "../authorization/index.ts";
+import { playerErrorCode } from "./support-repeats.ts";
 
 /** One support person as routing sees them. */
 export interface RoutingCandidate {
@@ -230,15 +231,27 @@ export async function routeTicket(
 const MANY = 3;
 const MANY_MINUTES = 10;
 
+/** The words of a title that say something, as Postgres reads English. */
+const wordsOf = (title: unknown) =>
+  sql`tsvector_to_array(to_tsvector('english', ${title}))`;
+
 /**
  * How many people, this one included, reported nearly the same in a category
- * in the last minutes. From `MANY` on, `outage` names what its one
+ * in the last minutes. Nearly the same: alike letter by letter, and one says
+ * nothing the other does not. Two problems in one lesson ("has no sound",
+ * "stops") share most letters, and are two. From `MANY` on, `outage` names what its one
  * notification is for: this problem, in this stretch of time. Every report is
  * still a ticket of its own.
  */
 export async function manyLikeIt(
   database: DatabaseExecutor,
-  ticket: { id: string; userId: string; category: string; title: string },
+  ticket: {
+    id: string;
+    userId: string;
+    category: string;
+    title: string;
+    content: string;
+  },
 ): Promise<{ people: number; outage: string } | null> {
   // Reports sent at once are counted one after the other.
   await sql`
@@ -264,6 +277,12 @@ export async function manyLikeIt(
       and id <> ${ticket.id}::uuid
       and created_at > now() - make_interval(mins => ${MANY_MINUTES}::int)
       and similarity(lower(title), lower(${ticket.title})) >= 0.4
+      and (${wordsOf(sql.ref("title"))} <@ ${wordsOf(ticket.title)}
+        or ${wordsOf(sql.ref("title"))} @> ${wordsOf(ticket.title)})
+      -- The player's Report button gives every report the same title: its
+      -- reports are the same problem only with the same error.
+      and ${playerErrorCode(sql.ref("content"))}
+        is not distinct from ${playerErrorCode(sql`${ticket.content}::text`)}
   `.execute(database);
   const row = result.rows[0];
   const people = Number(row?.people ?? 0) + 1;

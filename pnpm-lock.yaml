@@ -29,7 +29,7 @@ overrides:
 patchedDependencies:
   '@atomic-editor/editor@0.6.2': d2dfedd9f59e7ef4be64d2b4b09eba1ae35320dacdded1cf8976dabc8bacbd99
   monaco-editor@0.58.0: 0ae87208d7218ab471b605f6f34b8a87f961aab2e662e5065b480e917d6b4303
-  shaka-player@5.2.7: 05d115506a887787f3e42a41b4f890e74e0377a2a76b5373d14d47de3a14dc24
+  shaka-player@5.2.7: 0941e94e8f3ed55cc4a3e87fda5d46129abd5958219dceceefbd525e7617ec86
 
 importers:
 
@@ -429,6 +429,9 @@ importers:
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
+      dodopayments-checkout:
+        specifier: 2.0.0
+        version: 2.0.0
       emoji-picker-react:
         specifier: ^5.1.4
         version: 5.1.4(react@19.2.8)
@@ -886,7 +889,7 @@ importers:
         version: 11.0.0(supports-color@10.2.2)
       shaka-player:
         specifier: 5.2.7
-        version: 5.2.7(patch_hash=05d115506a887787f3e42a41b4f890e74e0377a2a76b5373d14d47de3a14dc24)
+        version: 5.2.7(patch_hash=0941e94e8f3ed55cc4a3e87fda5d46129abd5958219dceceefbd525e7617ec86)
       unified:
         specifier: 11.0.5
         version: 11.0.5
@@ -3750,6 +3753,10 @@ packages:
   doctrine@2.1.0:
     resolution: {integrity: sha512-35mSku4ZXK0vfCuHEDAwt55dg2jNajHZ1odvF+8SSr82EsZY4QmXfuWso8oEd8zRhVObSN18aM0CjSdoBX7zIw==}
     engines: {node: '>=0.10.0'}
+
+  dodopayments-checkout@2.0.0:
+    resolution: {integrity: sha512-Ia/U/PB66c/gCsNkO2v9/EhMGd/jr9IALQ1dnMn7bymPHI2rTB0Quk2ALhPSXaUtWkb3jW2G7lxc+OrGVYnFHw==}
+    engines: {node: '>=18.0.0'}
 
   dom-accessibility-api@0.5.16:
     resolution: {integrity: sha512-X7BJ2yElsnOJ30pZF4uIIDfBEVgF4XEBxL9Bxhy6dnrm5hkzqmsWHGTiHqRiITNhMyFLyAiWndIJP7Z1NTteDg==}
@@ -9836,6 +9843,8 @@ snapshots:
     dependencies:
       esutils: 2.0.3
 
+  dodopayments-checkout@2.0.0: {}
+
   dom-accessibility-api@0.5.16: {}
 
   dom-helpers@5.2.1:
@@ -12815,7 +12824,7 @@ snapshots:
       - babel-plugin-macros
       - supports-color
 
-  shaka-player@5.2.7(patch_hash=05d115506a887787f3e42a41b4f890e74e0377a2a76b5373d14d47de3a14dc24): {}
+  shaka-player@5.2.7(patch_hash=0941e94e8f3ed55cc4a3e87fda5d46129abd5958219dceceefbd525e7617ec86): {}
 
   sharp@0.35.4(@types/node@24.19.0):
     dependencies:

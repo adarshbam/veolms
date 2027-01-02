@@ -3,7 +3,6 @@ import type { LessonNotesMarks } from "./CurriculumLessonRows";
 import { OctopusIllustration } from "../components/OctopusIllustration";
 import { ImageIcon as Image } from "@phosphor-icons/react/Image";
 import { SidebarSimpleIcon as SidebarSimple } from "@phosphor-icons/react/SidebarSimple";
-import { XIcon as X } from "@phosphor-icons/react/X";
 import {
   memo,
   useCallback,
@@ -17,11 +16,12 @@ import {
 } from "react";
 import { PAGE_FULLSCREEN_CHANGE_EVENT } from "@veolms/video-player";
 import type { ReactNode, Ref, RefObject } from "react";
-import type { LessonResource } from "@veolms/contracts";
+import { wholeCourseProgress, type LessonResource } from "@veolms/contracts";
 import { DEFAULT_DEBOUNCE_DELAY_MS, useDebounce } from "../hooks/useDebounce";
 import { ExpandableSearch } from "../ExpandableSearch";
 import { COURSE_CONTENT_SHORTCUT_ARIA } from "../keyboardShortcuts";
 import { fuzzyMatches } from "../lib/fuzzySearch";
+import { useLessonSearch } from "../services/courses";
 import { ContextMenu, ContextMenuTrigger } from "../components/ui/context-menu";
 import { ElasticScroller } from "../components/elastic-scroller";
 import type { ElasticScrollerHandle } from "../components/elastic-scroller";
@@ -41,6 +41,7 @@ import {
 } from "./useSessionStorageState";
 import type { LessonDrawerHeroControlProps } from "./useLessonDrawerHeroControl";
 import { CurriculumLessonRows, lessonListHeight } from "./CurriculumLessonRows";
+import { SpokenInLessons } from "./SpokenInLessons";
 import { DeferredSectionLessons } from "./DeferredSectionLessons";
 import { WindowedCurriculumSections } from "./WindowedCurriculumSections";
 import { useContinuousLessonNumbering } from "./useContinuousLessonNumbering";
@@ -198,11 +199,6 @@ interface CurriculumProps {
   onHide?: () => void;
   /** The keys that do the same, for the button's hint. */
   hideShortcutLabel?: string;
-  /**
-   * The list lies over the page (the Lessons sheet) instead of beside the
-   * lesson: its button is a cross, not the side panel it folds away.
-   */
-  overPage?: boolean;
   onLessonSearchOpen?: () => void;
   focusRequest?: number;
   persistenceKey: string;
@@ -336,7 +332,6 @@ export const Curriculum = memo(function Curriculum({
   onClose,
   onHide,
   hideShortcutLabel,
-  overPage = false,
   onLessonSearchOpen,
   focusRequest = 0,
   persistenceKey,
@@ -422,7 +417,23 @@ export const Curriculum = memo(function Curriculum({
     DEFAULT_DEBOUNCE_DELAY_MS,
   );
   const activeLessonSearch = searchOpen ? debouncedLessonSearch : "";
-  const nothingFound =
+  const spoken = useLessonSearch(
+    hideHero || unavailable || isLoading ? undefined : resourceCourseKey,
+    activeLessonSearch,
+  );
+  const { refetch: searchSpokenAgain } = spoken;
+  const retrySpoken = useCallback(
+    () => void searchSpokenAgain(),
+    [searchSpokenAgain],
+  );
+  // The last answer, kept while the next is on its way, may hold nothing:
+  // that says nothing about the new words.
+  const spokenMoments =
+    spoken.isPlaceholderData && spoken.data?.moments.length === 0
+      ? undefined
+      : spoken.data?.moments;
+  const showSpoken = spoken.enabled && spokenMoments?.length !== 0;
+  const noTitleFound =
     activeLessonSearch.trim() !== "" &&
     !sections.some(
       (section) =>
@@ -431,6 +442,7 @@ export const Curriculum = memo(function Curriculum({
           fuzzyMatches(activeLessonSearch, lesson[1]),
         ),
     );
+  const nothingFound = noTitleFound && !showSpoken;
   const lessonSearchInputId = `learning-curriculum-search-${useId().replaceAll(":", "")}`;
   const activeLessonRef = useRef<HTMLElement>(null);
   const currentSectionRef = useRef<HTMLElement>(null);
@@ -521,7 +533,7 @@ export const Curriculum = memo(function Curriculum({
     SECTION_FOOT_DEPTH,
     `${selectedLesson}:${expanded.join(",")}`,
   );
-  // With two decimals, as course progress is shown everywhere (0.42%).
+  // Exact for the bar; shown as a whole number (`formatCourseProgress`).
   const courseProgress =
     allLessons.length > 0
       ? roundCourseProgress(
@@ -1248,7 +1260,7 @@ export const Curriculum = memo(function Curriculum({
           scrollportRef={curriculumRef}
           ariaControls={scrollportId}
           scrollAreaLabel="Curriculum"
-          contentRevision={`${selectedLesson}:${activeLessonSearch}:${expanded.join(",")}`}
+          contentRevision={`${selectedLesson}:${activeLessonSearch}:${expanded.join(",")}:${showSpoken ? spokenMoments?.length : ""}`}
           bottomClearance={scrollControlBottomClearance}
           disabled={nothingFound}
         />
@@ -1407,7 +1419,7 @@ export const Curriculum = memo(function Curriculum({
                 className="learning-curriculum__progress-track block h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--text)_12%,transparent)] [:root[data-session-hint=signed-in]_[data-progress-pending]_&]:animate-pulse [:root[data-session-hint=signed-in]_[data-progress-pending]_&]:motion-reduce:animate-none"
                 aria-busy={progressPending || undefined}
                 role="progressbar"
-                aria-label={`Course progress: ${courseProgress} percent`}
+                aria-label={`Course progress: ${wholeCourseProgress(courseProgress)} percent`}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={courseProgress}
@@ -1512,11 +1524,7 @@ export const Curriculum = memo(function Curriculum({
                 }
                 onClick={onHide}
               >
-                {overPage ? (
-                  <X size={18} aria-hidden="true" />
-                ) : (
-                  <SidebarSimple size={18} mirrored aria-hidden="true" />
-                )}
+                <SidebarSimple size={18} mirrored aria-hidden="true" />
               </button>
             ) : null}
           </div>
@@ -1570,10 +1578,10 @@ export const Curriculum = memo(function Curriculum({
                 No lessons match “{activeLessonSearch.trim()}”.
               </p>
               <p className="mt-1 text-[0.8125rem] leading-5 text-(--muted)">
-                Try one word from the lesson’s name.
+                Try one word from a lesson’s name, or one said in it.
               </p>
             </div>
-          ) : windowed && !hideHero ? (
+          ) : noTitleFound ? null : windowed && !hideHero ? (
             <WindowedCurriculumSections
               views={sectionViews}
               selectedLesson={selectedLesson}
@@ -1628,6 +1636,20 @@ export const Curriculum = memo(function Curriculum({
               ),
             )
           )}
+          {showSpoken ? (
+            <SpokenInLessons
+              query={activeLessonSearch}
+              persistenceKey={persistenceKey}
+              sections={sections}
+              moments={spokenMoments}
+              hasMore={spoken.data?.hasMore ?? false}
+              error={spokenMoments ? null : spoken.error}
+              retrying={spoken.isFetching}
+              onRetry={retrySpoken}
+              onSelectLesson={onSelectLesson}
+              onClose={onClose}
+            />
+          ) : null}
         </div>
       </aside>
 

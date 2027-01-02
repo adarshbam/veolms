@@ -989,6 +989,32 @@ await test("several matches are offered, none is asked for, missing words are as
   assert.equal(empty!.question!.text, "What should I tell Karan Mehta?");
   const [worded] = await turn(admin, room, "See you on Monday");
   assert.equal((worded!.draft as Draft).text, "See you on Monday");
+
+  // A date is nobody's name: it is not looked up as one, and the question
+  // is asked again with the words to send kept.
+  const WHO = "Who should I send it to? Type their name, @username or email.";
+  const [who] = await turn(admin, room, "Tell Zorbo Qux that hello");
+  assert.match(who!.question?.text ?? "", /called "Zorbo Qux"/);
+  for (const day of [
+    "5/1",
+    "tomorrow",
+    "5 Jan",
+    "January 5th",
+    "next Monday",
+    "5 pm",
+    "last Monday",
+    "Fri",
+    "noon",
+  ]) {
+    const [again] = await turn(admin, room, day);
+    assert.equal(again!.question?.text, WHO, day);
+  }
+  // A month is also a name, and is still looked up.
+  const [named] = await turn(admin, room, "April");
+  assert.match(named!.question?.text ?? "", /called "April"/);
+  // The question still waits: the person named now gets the words.
+  const [sent] = await turn(admin, room, "Karan Mehta");
+  assert.equal((sent!.draft as Draft).text, "Hello");
 });
 
 await test("an instructor reaches only their own learners, checked again at Send", async () => {

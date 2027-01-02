@@ -1,7 +1,13 @@
 import type { Permission } from "@veolms/contracts";
 import { hasAcademyPermission } from "../authorization/index.ts";
+import { actsAsCourseCreatorIn } from "../authorization/course-creator.ts";
 import crypto from "node:crypto";
 import type { FastifyBaseLogger } from "fastify";
+import { secureCompare } from "@veolms/services";
+import {
+  chapterThumbnailWebhookSecret,
+  transcodeWebhookSecret,
+} from "@veolms/services/video";
 import type { Kysely } from "kysely";
 import type {
   Database,
@@ -47,7 +53,11 @@ import { findLessonResourceForDownload } from "../courses/curriculum/lesson-reso
 import * as mediaRepo from "./media.repository.ts";
 import { findYoutubeImportProgress } from "./youtube-import/youtube-import.progress.ts";
 import { resolveYoutubeSource } from "./youtube-source.ts";
-import { probeVideoSource } from "../../lib/video-prober.ts";
+import {
+  inspectVideoFile,
+  probeVideoSource,
+  type ProbedVideoMetadata,
+} from "../../lib/video-prober.ts";
 import { getCdnDeliveryUrl } from "../../services/cdn-delivery.ts";
 import {
   createVeoMediaClient,
@@ -234,6 +244,15 @@ function splitManifestPath(path: string): {
 
 function sameId(left: string, right: string): boolean {
   return left.toLowerCase() === right.toLowerCase();
+}
+
+function isUuid(val?: string): boolean {
+  return (
+    typeof val === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      val,
+    )
+  );
 }
 
 /**
@@ -1418,6 +1437,72 @@ export function createMediaService({
     }
   }
 
+  /**
+   * Reads an uploaded video and refuses one that could never play: damaged,
+   * without a length, or without a picture. What ffprobe found is given back,
+   * or null when it could not look (the video then goes on unchecked).
+   */
+  async function checkUploadedVideo(
+    media: { id: string; storage_key: string },
+    size: number | undefined,
+    logger?: FastifyBaseLogger,
+  ): Promise<ProbedVideoMetadata | null> {
+    let probed: ProbedVideoMetadata | null = null;
+    let file: Awaited<ReturnType<typeof inspectVideoFile>> = "other";
+    try {
+      let saidDamaged = false;
+      probed = await probeVideoSource(
+        await services.storage.getPresignedGetUrl(media.storage_key),
+        {
+          onWarning: (message) => logger?.warn({ mediaId: media.id }, message),
+          onDamaged: () => {
+            saidDamaged = true;
+          },
+        },
+      );
+      // ffprobe's doubt is settled by the file itself, never by ffprobe alone.
+      if (size !== undefined && (saidDamaged || probed?.saysNoLength)) {
+        file = await inspectVideoFile(size, async (start, length) => {
+          const part = await services.storage.getObject(media.storage_key, {
+            range: `bytes=${start}-${start + length - 1}`,
+          });
+          if (!part) throw new Error("The uploaded video could not be read.");
+          const chunks: Buffer[] = [];
+          for await (const chunk of part.body) chunks.push(Buffer.from(chunk));
+          return Buffer.concat(chunks);
+        });
+      }
+    } catch (err) {
+      logger?.warn(
+        { err, mediaId: media.id },
+        "An uploaded video could not be checked",
+      );
+      return probed;
+    }
+    const refusal: readonly [code: string, message: string] | null =
+      file === "unreadable"
+        ? [
+            "VIDEO_UNREADABLE",
+            "This video can't be read. The file may be damaged or not completely saved. Export it again, then upload it.",
+          ]
+        : probed?.isMp4 && probed.readCleanly && !probed.hasVideo
+          ? [
+              "VIDEO_WITHOUT_PICTURE",
+              "This file has no video in it. Choose a file with a picture, or add it as an audio lesson.",
+            ]
+          : probed?.saysNoLength && file === "whole"
+            ? [
+                "VIDEO_WITHOUT_LENGTH",
+                "This video is 0 seconds long. Export it again, then upload it.",
+              ]
+            : null;
+    if (!refusal) return probed;
+    await services.storage
+      .deleteObject(media.storage_key)
+      .catch(() => undefined);
+    throw new AppError(400, ...refusal);
+  }
+
   async function confirmUpload(
     mediaId: string,
     ownerId: string,
@@ -1517,11 +1602,16 @@ export function createMediaService({
       return { status: "ready" };
     }
 
+    const probed =
+      media.type === "video"
+        ? await checkUploadedVideo(media, metadata.contentLength, logger)
+        : null;
+
     await mediaRepo.updateMediaAssetStatus(database, mediaId, "uploaded");
 
     // Once video is uploaded, automatically queue and dispatch it for processing
     if (media.type === "video" && logger) {
-      await queueTranscodeJob(mediaId, ownerId, logger, userRoles);
+      await queueTranscodeJob(mediaId, ownerId, logger, userRoles, probed);
     }
 
     return { status: "uploaded" };
@@ -1537,6 +1627,8 @@ export function createMediaService({
     ownerId: string,
     logger?: FastifyBaseLogger,
     userRoles?: readonly string[],
+    /** What was read of the file just now; null asks again. */
+    alreadyProbed: ProbedVideoMetadata | null = null,
   ): Promise<{ should202: boolean; jobId: string | null }> {
     const isAdmin = await reachesAllMedia(ownerId, userRoles, "manage");
     const media = await mediaRepo.findMediaAssetById(
@@ -1632,16 +1724,15 @@ export function createMediaService({
     // Check if probe is needed before dispatching (missing size, dimensions, or duration)
     if (videoSize <= 0 || !width || !height || !durationSeconds) {
       try {
-        const presignedUrl = await services.storage.getPresignedGetUrl(
-          media.storage_key,
-        );
-        logger?.info(
-          { mediaId: media.id, storageKey: media.storage_key },
-          "[media-service] Probing video source with ffprobe to extract size and dimensions before dispatch",
-        );
-        const probed = await probeVideoSource(presignedUrl, {
-          onWarning: (message) => logger?.warn({ mediaId: media.id }, message),
-        });
+        const probed =
+          alreadyProbed ??
+          (await probeVideoSource(
+            await services.storage.getPresignedGetUrl(media.storage_key),
+            {
+              onWarning: (message) =>
+                logger?.warn({ mediaId: media.id }, message),
+            },
+          ));
         if (probed) {
           if (videoSize <= 0 && probed.sizeBytes > 0) {
             videoSize = probed.sizeBytes;
@@ -1677,6 +1768,7 @@ export function createMediaService({
                 codec: probed.codec,
                 fps: probed.fps,
                 bitrate: probed.bitrate,
+                hasAudio: probed.hasAudio,
               },
             },
           });
@@ -2218,6 +2310,12 @@ export function createMediaService({
       // text (AWS account ids, role and queue ARNs, bucket paths). It stays
       // in the database and the logs; the author sees a fixed message.
       error: status === "failed" ? VIDEO_JOB_FAILED_MESSAGE : null,
+      ...(progress.without_sound
+        ? {
+            notice:
+              "This video has no sound. If it should have some, upload it again with sound.",
+          }
+        : {}),
       ...(status === "queued" &&
       progress.error_message === "WAITING_FOR_CAPACITY"
         ? {
@@ -2244,7 +2342,12 @@ export function createMediaService({
     },
     user?: PlaybackUser,
   ): Promise<void> {
-    const isOwner = Boolean(user && context.course_creator_id === user.id);
+    const isOwner = await actsAsCourseCreatorIn(
+      database,
+      { creator_id: context.course_creator_id },
+      user?.id,
+      user?.roles,
+    );
     const isAdmin =
       isOwner || (await reachesAllMedia(user?.id, user?.roles, "view"));
 
@@ -2473,7 +2576,12 @@ export function createMediaService({
     },
     user?: PlaybackUser,
   ): Promise<void> {
-    const isOwner = Boolean(user && context.course_creator_id === user.id);
+    const isOwner = await actsAsCourseCreatorIn(
+      database,
+      { creator_id: context.course_creator_id },
+      user?.id,
+      user?.roles,
+    );
     const isAdmin =
       isOwner || (await reachesAllMedia(user?.id, user?.roles, "view"));
     if (isOwner || isAdmin) return;
@@ -2532,7 +2640,12 @@ export function createMediaService({
       throw new AppError(404, "COURSE_NOT_FOUND", "Course not found.");
     }
 
-    const isOwner = Boolean(user && user.id === course.creator_id);
+    const isOwner = await actsAsCourseCreatorIn(
+      database,
+      course,
+      user?.id,
+      user?.roles,
+    );
     const isAdmin =
       isOwner || (await reachesAllMedia(user?.id, user?.roles, "view"));
     const canManageCourse = isOwner || isAdmin;
@@ -2647,13 +2760,16 @@ export function createMediaService({
   ): void {
     if (!user || !lessonPlayback) return;
     lessonPlayback
-      .record({
-        userId: user.id,
-        lessonId: context.lesson_id,
-        courseId: context.course_id,
-        tokenSeconds: services.storage.getCdnHlsTokenTtlSeconds(),
-        renewal,
-      })
+      .record(
+        {
+          userId: user.id,
+          lessonId: context.lesson_id,
+          courseId: context.course_id,
+          tokenSeconds: services.storage.getCdnHlsTokenTtlSeconds(),
+          renewal,
+        },
+        logger,
+      )
       .catch((error: unknown) => {
         logger?.warn({ err: error }, "Playback was not recorded.");
       });
@@ -3297,23 +3413,44 @@ export function createMediaService({
         ? body
         : JSON.stringify(body);
 
-    const expectedSignature = `sha256=${crypto
-      .createHmac("sha256", webhookSecret)
-      .update(rawPayload)
-      .digest("hex")}`;
-
-    const sigBuf = Buffer.from(signatureHeader);
-    const expBuf = Buffer.from(expectedSignature);
-    if (
-      sigBuf.length !== expBuf.length ||
-      !crypto.timingSafeEqual(sigBuf, expBuf)
-    ) {
+    const signedWith = (secret: string) =>
+      secureCompare(
+        signatureHeader,
+        `sha256=${crypto.createHmac("sha256", secret).update(rawPayload).digest("hex")}`,
+      );
+    const reject = () => {
       logger?.warn("[mediaconvert-webhook] Rejected: signature mismatch");
-      throw new AppError(401, "UNAUTHORIZED", WEBHOOK_UNAUTHORIZED_MESSAGE);
-    }
+      return new AppError(401, "UNAUTHORIZED", WEBHOOK_UNAUTHORIZED_MESSAGE);
+    };
 
     const eventDetail = body?.detail || body;
     const userMetadata = eventDetail?.userMetadata || body?.userMetadata || {};
+
+    // The shared secret speaks for anything. A job's own secret (the one the
+    // dispatcher put in its metadata) speaks for that job or video only.
+    const byShared = signedWith(webhookSecret);
+    const namedVideoIds = [
+      userMetadata.videoId,
+      body?.userMetadata?.videoId,
+      eventDetail?.videoId,
+      body?.videoId,
+    ].filter((id): id is string => Boolean(id));
+    const namesOnly = (videoId: string) =>
+      namedVideoIds.every((id) => sameId(id, videoId));
+    if (!byShared) {
+      const { jobKind, jobId: ownId, videoId: ownVideoId } = userMetadata;
+      const byOwn =
+        jobKind === "chapter-thumbnails"
+          ? Boolean(ownVideoId) &&
+            signedWith(
+              chapterThumbnailWebhookSecret(webhookSecret, ownVideoId!),
+            ) &&
+            namesOnly(ownVideoId!)
+          : jobKind === undefined &&
+            isUuid(ownId) &&
+            signedWith(transcodeWebhookSecret(webhookSecret, ownId!));
+      if (!byOwn) throw reject();
+    }
     const statusRaw = String(
       eventDetail?.status || body?.status || "",
     ).toUpperCase();
@@ -3356,12 +3493,6 @@ export function createMediaService({
       );
     }
 
-    const isUuid = (val?: string) =>
-      typeof val === "string" &&
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-        val,
-      );
-
     let job:
       Awaited<ReturnType<typeof mediaRepo.findVideoJobStateById>> | undefined;
     if (jobId && isUuid(jobId)) {
@@ -3380,6 +3511,9 @@ export function createMediaService({
       );
       return { success: false, status: statusRaw.toLowerCase(), jobId };
     }
+
+    // A job's own secret may name no video but the job's.
+    if (!byShared && !namesOnly(job.video_id)) throw reject();
 
     if (videoId && isUuid(videoId) && !sameId(videoId, job.video_id)) {
       logger?.warn(

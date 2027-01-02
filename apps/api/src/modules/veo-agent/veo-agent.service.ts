@@ -72,6 +72,7 @@ import {
   meaningfulText,
   plainReach,
 } from "./veo-agent.clarity.ts";
+import { isOnlyDayOrTime } from "./veo-agent.dates.ts";
 import { LOOK_BACK, recentMessages } from "./veo-agent.context.ts";
 import {
   PROMPT_VERSION,
@@ -1548,9 +1549,19 @@ export function createVeoAgentService(deps: VeoAgentDeps) {
     // A new order, not the answer. Words to send may start with "tell us",
     // so there it takes a name or an @username to count.
     const order = messageRequest(body);
+    let name = body;
     if (ask.awaiting === "recipient_name") {
       // A name is short: a sentence means they moved on to something else.
       if (order || body.split(/\s+/).length > 5) return false;
+      // A date or a time is nobody's name: "5/1", "tomorrow" or "5 Jan" is
+      // not looked up, and the question is asked again. (A mobile number is
+      // a person, so digits alone are looked up.)
+      if (
+        /^\d{1,2}[/.:-]\d{1,2}([/.:-]\d{2,4})?$/u.test(body.trim()) ||
+        isOnlyDayOrTime(body)
+      ) {
+        name = "";
+      }
     } else if (order && /^[@\p{Lu}]/u.test(order.to)) {
       return false;
     }
@@ -1566,7 +1577,7 @@ export function createVeoAgentService(deps: VeoAgentDeps) {
       { text: ask.itemText, preamble: ask.preamble, index: 0 },
       ask.understanding,
       ask.awaiting === "recipient_name"
-        ? { name: body, to: null, text: ask.message.text }
+        ? { name, to: null, text: ask.message.text }
         : { name: "", to: ask.message.to, text: body },
     );
     place(turn, 0, outcome, { model: null });

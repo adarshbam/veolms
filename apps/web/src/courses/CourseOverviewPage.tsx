@@ -2513,23 +2513,36 @@ type CourseOverviewContentProps = CourseOverviewPageProps & {
   onRetryAccess?: () => void;
 };
 
-/** The sections left open on this course's page, in this tab. */
-function readOpenSections(key: string | null): Set<number> {
+/** How the curriculum of a course's page stands. */
+interface OutlineView {
+  /** The open sections, by their place in the course. */
+  open: ReadonlySet<number>;
+  /** "Show all sections" was pressed: not only the first few are shown. */
+  all: boolean;
+}
+
+/** The outline as it was left on this course's page, in this tab. */
+function readOutlineView(key: string | null): OutlineView {
   try {
-    const saved: unknown = JSON.parse(
+    const saved = JSON.parse(
       (key && sessionStorage.getItem(key)) || "null",
-    );
-    if (Array.isArray(saved)) return new Set(saved.filter(Number.isInteger));
+    ) as { open?: unknown; all?: unknown } | null;
+    if (saved && Array.isArray(saved.open)) {
+      return {
+        open: new Set(saved.open.filter(Number.isInteger)),
+        all: saved.all === true,
+      };
+    }
   } catch {
     // Storage refused, or a damaged value: the sections start shut.
   }
-  return new Set();
+  return { open: new Set(), all: false };
 }
 
-function storeOpenSections(key: string | null, open: ReadonlySet<number>) {
+function storeOutlineView(key: string | null, { open, all }: OutlineView) {
   if (!key) return;
   try {
-    sessionStorage.setItem(key, JSON.stringify([...open]));
+    sessionStorage.setItem(key, JSON.stringify({ open: [...open], all }));
   } catch {
     // Not kept.
   }
@@ -2596,7 +2609,9 @@ function CourseOverviewContent({
     onSelectLesson?.(lessonNumber);
     if (!onNavigatePage) return;
     lessonRowsIntent.open(lessonNumber, (opened) =>
-      onNavigatePage(getCoursePlayerPath(getCourseRouteKey(course), opened)),
+      onNavigatePage(getCoursePlayerPath(getCourseRouteKey(course), opened), {
+        pickedLesson: opened,
+      }),
     );
   };
   const locationHash =
@@ -2664,20 +2679,24 @@ function CourseOverviewContent({
           ).map((text) => ({ text }))
         : undefined;
 
-  // Which sections are open is kept for this tab, per course, so coming
-  // back from a lesson finds the outline as it was left, there in the first
-  // frame for the scroll position to be put back on. Not while a loaded page
-  // hydrates: the prerendered document has every section shut. The editor's
-  // preview keeps nothing.
-  const openSectionsKey =
-    isReadOnlyPreview || !courseSlug
-      ? null
-      : `veolms-open-sections:${courseSlug}`;
+  // Which sections are open, and whether all are shown, is kept for this
+  // tab, per course, so coming back from a lesson finds the outline as it
+  // was left, there in the first frame for the scroll position to be put
+  // back on. Not while a loaded page hydrates: the prerendered document has
+  // every section shut. The editor's preview keeps nothing.
+  const outlineKey =
+    isReadOnlyPreview || !courseSlug ? null : `veolms-outline:${courseSlug}`;
   const hydrated = useHydrated();
-  const [openSections, setOpenSections] = useState<Set<number>>(
+  const [outline, setOutline] = useState<OutlineView>(
     // Every section starts closed: the list reads as a table of contents.
-    () => (hydrated ? readOpenSections(openSectionsKey) : new Set()),
+    () => readOutlineView(hydrated ? outlineKey : null),
   );
+  const { open: openSections, all: showingAllSections } = outline;
+  // Left with all sections shown, on a page that was built with the first
+  // ones only: the rest is asked for again.
+  useEffect(() => {
+    if (showingAllSections && !sectionsComplete) onRequestAllSections?.();
+  }, [showingAllSections, sectionsComplete, onRequestAllSections]);
   const wishlistTarget = useMemo(
     (): Pick<Course, "id" | "slug"> => ({
       id: course?.id ?? courseSlug ?? "",
@@ -2692,26 +2711,27 @@ function CourseOverviewContent({
   // open, and opening or closing one moves nothing. The section opens where
   // it is, downwards. (It used to close the others and then scroll to the
   // one opened, which took the page up as they shut and back down again.)
-  const changeOpenSections = (next: Set<number>) => {
-    setOpenSections(next);
-    storeOpenSections(openSectionsKey, next);
+  const changeOutline = (change: Partial<OutlineView>) => {
+    const next = { ...outline, ...change };
+    setOutline(next);
+    storeOutlineView(outlineKey, next);
   };
   const toggleSection = (index: number) => {
     const next = new Set(openSections);
     if (!next.delete(index)) next.add(index);
-    changeOpenSections(next);
+    changeOutline({ open: next });
   };
 
   // Opens the first `count` sections: the curriculum may show only its
   // first few, and "Expand all" opens what is on the page.
   const expandAllSections = (count: number) => {
-    changeOpenSections(
-      new Set(courseSections.slice(0, count).map((_, index) => index)),
-    );
+    changeOutline({
+      open: new Set(courseSections.slice(0, count).map((_, index) => index)),
+    });
   };
 
   const collapseAllSections = () => {
-    changeOpenSections(new Set());
+    changeOutline({ open: new Set() });
   };
 
   const toggleWishlist = useCallback(
@@ -2854,6 +2874,12 @@ function CourseOverviewContent({
       ? { courseKey: getCourseRouteKey(course), lesson: previewLesson }
       : null,
   );
+  // The course's own address: the lesson this viewer goes on with.
+  const lessonsPath = `/learn/${encodeURIComponent(getCourseRouteKey(course))}`;
+  const previewPath =
+    trailerMediaId || firstFreeLessonNumber === undefined
+      ? lessonsPath
+      : getCoursePlayerPath(getCourseRouteKey(course), firstFreeLessonNumber);
   const openPreview = () => {
     if (isReadOnlyPreview || !onNavigatePage) return;
     const courseKey = getCourseRouteKey(course);
@@ -2863,16 +2889,12 @@ function CourseOverviewContent({
       );
       return;
     }
-    onNavigatePage(
-      trailerMediaId || firstFreeLessonNumber === undefined
-        ? `/learn/${encodeURIComponent(courseKey)}`
-        : getCoursePlayerPath(courseKey, firstFreeLessonNumber),
-    );
+    onNavigatePage(previewPath);
   };
 
   const openCourse = () => {
     if (isReadOnlyPreview || !onNavigatePage) return;
-    onNavigatePage(`/learn/${encodeURIComponent(getCourseRouteKey(course))}`);
+    onNavigatePage(lessonsPath);
   };
 
   // On the course page the hero touches the frame; in the course editor's
@@ -2918,10 +2940,16 @@ function CourseOverviewContent({
       // carries an "Open course" button).
       preview={
         managesCourse && viewer === "known"
-          ? { onOpen: openCourse, disabled: isReadOnlyPreview, kind: "open" }
+          ? {
+              onOpen: openCourse,
+              href: lessonsPath,
+              disabled: isReadOnlyPreview,
+              kind: "open",
+            }
           : learnerPlays
             ? {
                 onOpen: openLearning,
+                href: lessonsPath,
                 disabled: false,
                 kind: "open",
                 label: learnerPlayLabel,
@@ -2930,6 +2958,7 @@ function CourseOverviewContent({
             : canPreview
               ? {
                   onOpen: openPreview,
+                  href: previewPath,
                   disabled: isReadOnlyPreview,
                   intent:
                     previewLesson !== null ? previewIntent.handlers : undefined,
@@ -2945,7 +2974,7 @@ function CourseOverviewContent({
               for: "expected-session",
               preview: previewDependsOnViewer,
               wishlist: true,
-              heldPlay: !isReadOnlyPreview,
+              heldPlayHref: isReadOnlyPreview ? undefined : lessonsPath,
             }
       }
     />
@@ -3114,7 +3143,7 @@ function CourseOverviewContent({
           {viewer === "known" ? null : (
             <>
               <div className="hidden" data-course-card-early="held">
-                <CourseLearnerProgressBarEarly />
+                <CourseLearnerProgressBarEarly lessonsPath={lessonsPath} />
               </div>
               <div className={sessionExpectedOnlyClasses}>
                 <CourseViewerBandPlaceholder />
@@ -3143,7 +3172,8 @@ function CourseOverviewContent({
           isPaidCourse={isPaidCourse}
           totalSections={totalSections}
           sectionsComplete={sectionsComplete}
-          onRequestAllSections={onRequestAllSections}
+          showingAllSections={showingAllSections}
+          onShowAllSections={(all) => changeOutline({ all })}
           includedSectionIds={includedSectionIds}
         />
 

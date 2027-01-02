@@ -18,6 +18,7 @@ import {
   lessonInList,
   openCoursePage,
   openLesson,
+  pauseVideo,
   test,
   type TestCourse,
 } from "./support/test";
@@ -98,6 +99,58 @@ test("a lesson in a list is a link: a click opens it here, Ctrl/Cmd-click in a n
   await row.click();
   await expect(page).toHaveURL(at(1));
   expect(await pageMarked(), "opened without loading the page").toBe(true);
+});
+
+test("coming back from a lesson finds the course's sections as they were left", async ({
+  page,
+  academy,
+}) => {
+  const course = await academy.createCourse({
+    lessons: [1, 2, 3, 4, 5].map((section) => ({
+      title: `Topic ${section}`,
+      preview: true,
+      section,
+    })),
+  });
+  // Not the lesson page's own list, which stays up for a moment on the way back.
+  const curriculum = page.locator(
+    'section[aria-labelledby="cov-curriculum-heading"]',
+  );
+  const section = (number: number) =>
+    curriculum.getByRole("button", {
+      name: new RegExp(`Section ${number}\\b`, "u"),
+    });
+  const lesson = curriculum.getByRole("link", { name: /^1\. Topic 5/u });
+
+  await openCoursePage(page, course);
+  await expect(section(3)).toBeVisible();
+  await expect(section(5)).toHaveCount(0);
+  await page.getByRole("button", { name: "Show all 5 sections" }).click();
+  await section(5).click();
+  await lesson.click();
+  await expect(page).toHaveURL(/\/lecture-5$/u);
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/overview$/u);
+  await expect(section(5)).toHaveAttribute("aria-expanded", "true");
+  await expect(lesson).toBeVisible();
+  await expect(section(1)).toHaveAttribute("aria-expanded", "false");
+
+  // Lesson 5 plays on in the small player; it is not needed any more.
+  const small = page.getByRole("complementary", { name: /^Mini player/u });
+  await small.hover();
+  await small.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(small).toHaveCount(0);
+
+  // Back to the first few, which is kept too.
+  await page.getByRole("button", { name: "Show first 3 sections" }).click();
+  await expect(section(5)).toHaveCount(0);
+  await section(1).click();
+  await curriculum.getByRole("link", { name: /^1\. Topic 1\b/u }).click();
+  await expect(page).toHaveURL(/\/lecture-1$/u);
+  await page.goBack();
+  await expect(section(1)).toHaveAttribute("aria-expanded", "true");
+  await expect(section(5)).toHaveCount(0);
 });
 
 test("a visitor opening a locked lesson is asked to log in, and gets no video", async ({
@@ -368,22 +421,6 @@ async function pullDown(page: Page, from: Locator) {
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("a learner closes the lesson list with its own button", async ({
-    page,
-    academy,
-  }) => {
-    const course = await academy.createCourse();
-    await openLesson(page, course, 1);
-    await page.getByRole("button", { name: "Open lessons" }).click();
-    await expect(lessonInList(page, 1)).toBeInViewport();
-
-    // In reach as the list opens, which it does at the lesson being played.
-    const hide = page.getByRole("button", { name: "Hide lessons" });
-    await expect(hide).toBeInViewport();
-    await hide.click();
-    await expect(lessonInList(page, 1)).not.toBeInViewport();
-  });
-
   test("a learner pulls the lesson list down with a finger, and goes on with the lesson", async ({
     page,
     academy,
@@ -395,11 +432,16 @@ test.describe("on a phone", () => {
     const openLessons = page.getByRole("button", { name: "Open lessons" });
     await openLessons.click();
     await expect(lessonInList(page, 1)).toBeInViewport();
-    const hide = page.getByRole("button", { name: "Hide lessons" });
-    await expect(hide).toBeInViewport();
+    const topBar = page.getByRole("button", {
+      name: /^Go to current chapter/u,
+    });
+    await expect(topBar).toBeInViewport();
+    // The sheet has no cross of its own: it is pulled down.
+    await expect(
+      page.getByRole("button", { name: "Hide lessons" }),
+    ).toHaveCount(0);
 
-    // From the list's top bar: a pull let go before halfway stays open.
-    await pullDown(page, hide);
+    await pullDown(page, topBar);
     await expect(lessonInList(page, 1)).not.toBeInViewport();
 
     // Nothing of the list is left over the page: what it covered takes a tap,
@@ -467,17 +509,17 @@ test.describe("on a phone", () => {
     await expectVideoToPlay(page);
   });
 
-  test("the next button shows the name of the lesson it opens, without pointing at it", async ({
+  test("the next button leaves the picture free, and says its lesson only to a screen reader", async ({
     page,
     academy,
   }) => {
     const course = await academy.createCourse({ lessons: NAMED_LESSONS });
     await openLesson(page, course, 1);
-    await expect(
-      page
-        .getByRole("button", { name: "Next lesson: Arrays in depth" })
-        .getByText("Arrays in depth"),
-    ).toBeVisible();
+    const next = page.getByRole("button", {
+      name: "Next lesson: Arrays in depth",
+    });
+    await expect(next).toBeVisible();
+    await expect(next.getByText("Arrays in depth")).toBeHidden();
   });
 });
 
@@ -705,7 +747,7 @@ test("a slow lesson picked in the small player does not take the place of anothe
 
   // Another course's lesson of the same number, opened and made small too.
   await page.getByPlaceholder("Search courses...").fill(title);
-  await page.getByRole("button", { name: `Start ${title}` }).click();
+  await page.getByRole("link", { name: `Start ${title}` }).click();
   await expect(small).toHaveCount(0);
   // "Start" plays it: no press of its own.
   await expect
@@ -746,6 +788,46 @@ test("tapping the lesson that is already loading in the small player does not st
 
   for (let ask = 1; ask <= answers.asked(); ask += 1) answers.release(ask);
   await expectToPlayByItself(page, academy, course, 1);
+});
+
+test("a lesson picked on the course's page opens while another one plays in the small player", async ({
+  page,
+  academy,
+}) => {
+  const course = await academy.createCourse({
+    lessons: [{ preview: true }, { preview: true }],
+  });
+  const row = (lesson: number) =>
+    page
+      .locator('section[aria-labelledby="cov-curriculum-heading"]')
+      .getByRole("link", {
+        name: new RegExp(`^${lesson}\\. Lesson ${lesson}\\b`, "u"),
+      });
+  const small = page.getByRole("complementary", { name: /^Mini player/u });
+
+  await openCoursePage(page, course);
+  await page.getByRole("button", { name: "Expand all sections" }).click();
+  await row(2).click();
+  await expect(page).toHaveURL(/\/lecture-2$/u);
+  await expectVideoToPlay(page);
+  await minimizeLesson(page);
+  await expect(page).toHaveURL(/\/overview$/u);
+  await expect(small).toHaveAccessibleName("Mini player for Lesson 2");
+
+  await row(1).click();
+  await expect(page).toHaveURL(/\/lecture-1$/u);
+  await expect(small).toHaveCount(0);
+  await expectToPlayByItself(page, academy, course, 1);
+
+  // The one in the small player, picked there, comes back in full size. Paused,
+  // so that it does not end and start the next one meanwhile.
+  await pauseVideo(page);
+  await minimizeLesson(page);
+  await expect(page).toHaveURL(/\/overview$/u);
+  await expect(small).toHaveAccessibleName("Mini player for Lesson 1");
+  await row(1).click();
+  await expect(page).toHaveURL(/\/lecture-1$/u);
+  await expect(small).toHaveCount(0);
 });
 
 test("a lesson still loading in the small player asks for a login once the learner has signed out", async ({
@@ -1058,7 +1140,7 @@ test("a course started with a press plays by itself, also when its page has to b
 
   // Only the learner's own: the page of all courses shows 24 at first.
   await page.goto("/courses/enrolled");
-  await page.getByRole("button", { name: `Start ${course.title}` }).click();
+  await page.getByRole("link", { name: `Start ${course.title}` }).click();
   await expect
     .poll(() => videoSeconds(page), {
       message: "the video plays with no other press",
@@ -1106,7 +1188,7 @@ test("a lesson come back to stays paused, right after a press had started it", a
   // The page's clock stands still: a press still remembered would not have
   // grown too old to count, however long the way back takes here.
   await page.clock.setFixedTime(new Date());
-  await page.getByRole("button", { name: `Start ${course.title}` }).click();
+  await page.getByRole("link", { name: `Start ${course.title}` }).click();
   await expect
     .poll(() => videoSeconds(page), { timeout: 25_000 })
     .toBeGreaterThan(0);
