@@ -6,6 +6,7 @@ import { loadBuildEnvironment } from "./build-environment.mjs";
 import { buildLessonPages, readLessonImports } from "./build-lesson-pages.mjs";
 import { runOldSafariCheck } from "./check-old-safari-syntax.mjs";
 import { checkShakaPatch } from "./check-shaka-patch.mjs";
+import { fileCssSelectors } from "./file-css-selectors.mjs";
 import { inlineCriticalCss } from "./inline-critical-css.mjs";
 import {
   FIRST_SECTION_FLAG,
@@ -90,10 +91,14 @@ export const runPerformanceBuild = async (
         resolve(code ?? 1);
         return;
       }
-      // Prerendered pages paint from inline critical CSS instead of waiting
-      // for the app's large stylesheets. A page that cannot be processed
-      // fails the build rather than shipping half-rewritten.
-      inlineCriticalCss(clientBuildDirectory)
+      // No rule a browser has to try on every element when one written
+      // another way says the same (see the script). First, so that every
+      // step below works from these stylesheets.
+      fileCssSelectors(clientBuildDirectory)
+        // Prerendered pages paint from inline critical CSS instead of
+        // waiting for the app's large stylesheets. A page that cannot be
+        // processed fails the build rather than shipping half-rewritten.
+        .then(() => inlineCriticalCss(clientBuildDirectory))
         // A route stylesheet the browser knows by another name (see the
         // script): the page would be drawn twice.
         .then(() => alignRouteStylesheets(clientBuildDirectory))
