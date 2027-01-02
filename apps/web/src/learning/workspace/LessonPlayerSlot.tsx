@@ -24,6 +24,7 @@ import type { MyQuizAssignment } from "@veolms/contracts";
 import type { useCourseQuizAssignments } from "../../services/quizzes/quizzes.queries";
 import type { CoursePlayerView } from "../coursePlayerNavigation";
 import { NotesStageFallback } from "../../lesson-notes/reader/NotesStageFallback";
+import { usePlayerStateOnPage } from "./hooks/usePlayerStateOnPage";
 
 // The notes reader (blocks, highlighter, its styles) is fetched only when
 // a lesson's notes are opened.
@@ -130,6 +131,7 @@ export function LessonPlayerSlot({
   setPlayerHeight,
   readingGrowable,
 }: LessonPlayerSlotProps) {
+  usePlayerStateOnPage(playerWrapRef);
   // "Back to video" goes away with the notes, and focus with it. Once the
   // notes are gone, focus lands on the lesson's title under the video.
   const focusTitleAfterNotes = useRef(false);
