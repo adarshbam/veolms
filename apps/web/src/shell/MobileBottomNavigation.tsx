@@ -1,5 +1,6 @@
 import {
   Fragment,
+  useLayoutEffect,
   type RefObject,
   type Dispatch,
   type SetStateAction,
@@ -20,6 +21,7 @@ import {
   useMobileBottomNavHidden,
 } from "./mobileBottomNavHidden";
 import { NavCountBadge } from "./NavCountBadge";
+import { watchModalDialogs } from "./modalDialogMark";
 import { useLiveEventCount } from "./hooks/useLiveEventCount";
 import type { NavigationItemWithMetadata } from "./navigation";
 import type { SidebarPreferences } from "../settings/settingsPreferences";
@@ -63,6 +65,8 @@ export function MobileBottomNavigation({
   const menuAddress = useMenuAddress();
   const liveEventCount = useLiveEventCount();
   const mobileBottomNavHidden = useMobileBottomNavHidden();
+  // The bar gives way to a modal dialog (mobile-navigation.css).
+  useLayoutEffect(() => watchModalDialogs(), []);
   // prettier-ignore
   return (
     <nav

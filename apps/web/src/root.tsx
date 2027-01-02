@@ -199,6 +199,7 @@ const PAGE_OWNED_ATTRIBUTES = new Set([
   "data-course-wizard-active",
   "data-lesson-editor-depth",
   "data-settings-rows",
+  "data-modal-dialog-open",
 ]);
 
 type InitialLayoutDomState = {

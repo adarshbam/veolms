@@ -51,9 +51,10 @@
       visibility 0s linear 180ms;
   }
 
-  body:has([role="dialog"][aria-modal="true"]) .mobile-bottom-nav,
-  body:has([data-modal-open]) .mobile-bottom-nav,
-  body:has([data-lesson-video-modal]) .mobile-bottom-nav,
+  /* While a modal dialog is in the page: the bar keeps the root's mark
+     (modalDialogMark.ts). Not body:has(...), which is asked again at every
+     element added to the page. */
+  :root[data-modal-dialog-open] .mobile-bottom-nav,
   body.modal-open .mobile-bottom-nav,
   body[data-modal-open="true"] .mobile-bottom-nav {
     display: none !important;
