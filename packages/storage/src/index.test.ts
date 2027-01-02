@@ -297,3 +297,26 @@ describe("S3StorageService getObject signal", () => {
     }
   });
 });
+
+describe("S3StorageService headObject", () => {
+  it("tells the ETag and when the file was stored, for storages without ETags", async () => {
+    const LastModified = new Date("2027-01-02T10:00:00Z");
+    const answers = [
+      { ContentLength: 3, ETag: '"abc"', LastModified },
+      { ContentLength: 3, LastModified },
+    ];
+    const storage = new S3StorageService({
+      bucket: "files",
+      client: {
+        config: {},
+        send: async () => answers.shift(),
+      } as unknown as S3Client,
+    });
+    const first = await storage.headObject("a.png");
+    assert.equal(first?.etag, '"abc"');
+    assert.equal(first?.lastModified, LastModified);
+    const second = await storage.headObject("a.png");
+    assert.equal(second?.etag, undefined);
+    assert.equal(second?.lastModified, LastModified);
+  });
+});

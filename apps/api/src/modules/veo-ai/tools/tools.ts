@@ -231,10 +231,10 @@ export function createToolRunnerDeps(
       return Object.fromEntries(
         await mapWithConcurrency(files, 8, async ({ id, storage_key }) => {
           const head = await storage.headObject(storage_key);
-          return [
-            id,
-            head ? `${head.contentLength} ${head.etag}` : "not there",
-          ] as const;
+          if (!head) return [id, "not there"] as const;
+          // Not every storage gives an ETag; these files are too big to read.
+          const mark = head.etag || head.lastModified?.toISOString();
+          return [id, `${head.contentLength} ${mark}`] as const;
         }),
       );
     },

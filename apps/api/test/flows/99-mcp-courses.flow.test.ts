@@ -483,6 +483,57 @@ await test("a file goes to learners only once its upload address is dead", async
   assert.match(unfinished.text, /^FILE_JUST_SENT/u);
 });
 
+await test("a swapped file is refused also on a storage that gives no ETag", async (t) => {
+  const { storage } = flow.services;
+  const head = storage.headObject.bind(storage);
+  let storedAt = new Date("2027-01-02T10:00:00Z");
+  t.mock.method(storage, "headObject", async (key: string) => {
+    const found = await head(key);
+    return found && { ...found, etag: undefined, lastModified: storedAt };
+  });
+  const sender = await connected("buildnoetag", "admin");
+  const shown = await createCourse(flow, {
+    lessons: [{ title: "First" }, { title: "Second", video: "none" }],
+  });
+  const at = { courseId: shown.id };
+  const link = await change(sender, "upload_link", { ...at, ...picture });
+  flow.storage.upload(link.uploadUrl as string);
+  const mediaId = link.mediaId as string;
+  await change(sender, "upload_done", { ...at, mediaId });
+  await takeABreak(flow, sender.userId);
+  const ask = () =>
+    asks(
+      sender,
+      "set_lesson_content",
+      { ...at, lessonId: shown.lessons[1]!.id, kind: "image", mediaId },
+      { click: false },
+    );
+  const click = (request: string) =>
+    sender.browser.post<{ state: string }>(
+      `/v1/ai-actions/${request}/confirm`,
+      {},
+    );
+
+  const before = await ask();
+  // Another file of the same size, a minute later.
+  const { storage_key } = await flow.database
+    .selectFrom("media_assets")
+    .select("storage_key")
+    .where("id", "=", mediaId)
+    .executeTakeFirstOrThrow();
+  flow.storage.put(
+    storage_key,
+    Buffer.alloc(picture.fileSize, "x"),
+    picture.contentType,
+  );
+  storedAt = new Date("2027-01-02T10:01:00Z");
+  const swapped = await click(before);
+  assert.equal(swapped.status, 409, JSON.stringify(swapped.body));
+
+  const done = await click(await ask());
+  assert.equal(done.body.data?.state, "done", JSON.stringify(done.body));
+});
+
 await test("a file too big, or a page stored in public, is refused before any address is given", async () => {
   for (const wrong of [
     { fileSize: 11 * 1024 * 1024 },

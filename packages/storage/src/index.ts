@@ -423,6 +423,7 @@ export class S3StorageService {
     contentType?: string;
     /** Changes with the bytes: tells one stored file from another. */
     etag?: string;
+    lastModified?: Date;
   } | null> {
     try {
       const response = await this.client.send(
@@ -435,6 +436,7 @@ export class S3StorageService {
         contentLength: response.ContentLength,
         contentType: response.ContentType,
         etag: response.ETag,
+        lastModified: response.LastModified,
       };
     } catch (error: unknown) {
       if (
